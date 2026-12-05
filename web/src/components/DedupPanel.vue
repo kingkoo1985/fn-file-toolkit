@@ -114,15 +114,13 @@ async function deleteSelected(): Promise<void> {
 
 <template>
     <div>
+        <el-alert type="info" show-icon :closable="false" title="文件去重" description="找出内容完全相同的文件，统计它们占用的空间。先按文件大小分组，大小相同的文件再抽查开头、中间、结尾三小段内容来判断是否真的重复，不用整个读取大文件，所以速度快又不容易认错。删除的文件进入系统回收站，随时可以还原。" style="margin-bottom: 12px;" />
         <el-card class="config-card" style="margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                <span>哈希算法：</span>
-                <el-tooltip content="按文件大小分组后，对同大小文件计算头/中/尾各 64KB 采样哈希判定重复，无需全量读取大文件" placement="top">
-                    <el-icon class="hint-icon"><InfoFilled /></el-icon>
-                </el-tooltip>
+                <span>比对方式：</span>
                 <el-radio-group v-model="algo">
-                    <el-radio-button value="md5">MD5（快）</el-radio-button>
-                    <el-radio-button value="sha256">SHA256（更严格）</el-radio-button>
+                    <el-radio-button value="md5">快速（MD5）</el-radio-button>
+                    <el-radio-button value="sha256">更严格（SHA256）</el-radio-button>
                 </el-radio-group>
                 <el-button type="primary" :loading="loading" @click="scan()">开始扫描</el-button>
             </div>

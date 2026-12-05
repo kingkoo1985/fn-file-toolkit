@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { InfoFilled } from "@element-plus/icons-vue";
 import { useRename } from "@/composables/useRename";
 
 const { renameTemplate, dirExts, selectedExts, previewLoading, previewRename, clearPreview } = useRename();
@@ -30,22 +29,27 @@ const { renameTemplate, dirExts, selectedExts, previewLoading, previewRename, cl
                     </div>
                     <div v-if="renameTemplate.pattern === 'custom'" style="flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <span>模板</span>
-                        <el-tooltip content="可用变量：{series_name} - 名称；{season:0Nd} - 季数(补零 N 位，如 {season:02d})；{episode:0Nd} - 集数/序号(补零 N 位，如 {episode:03d})；{ext} - 扩展名" placement="top">
-                            <el-input v-model="renameTemplate.customPattern" placeholder="如: {series_name}.S{season:02d}E{episode:03d}.{ext}" style="flex: 1; min-width: 180px; max-width: 560px;">
-                                <template #suffix><el-icon style="color: #909399; cursor: help;"><InfoFilled /></el-icon></template>
-                            </el-input>
-                        </el-tooltip>
+                        <el-input v-model="renameTemplate.customPattern" placeholder="如 {series_name}.S{season:02d}E{episode:03d}.{ext}" style="flex: 1; min-width: 180px; max-width: 560px;"></el-input>
                     </div>
+                    <el-alert v-if="renameTemplate.pattern === 'custom'" type="info" show-icon :closable="false" style="flex-basis: 100%; margin-top: 4px;">
+                        <template #title>模板里可以使用这些变量</template>
+                        <div style="line-height: 2;">
+                            {series_name}：剧集名称<br />
+                            {season:02d}：季数，不足两位在前面补零（如 01）<br />
+                            {episode:03d}：集数或序号，不足三位在前面补零（如 001）<br />
+                            {ext}：扩展名（如 mp4）
+                        </div>
+                    </el-alert>
                     <el-checkbox v-model="renameTemplate.auto_detect">智能识别序号</el-checkbox>
                     <div v-if="!renameTemplate.auto_detect" style="display: flex; align-items: center; gap: 8px;">
                         <span>起始序号</span>
                         <el-input-number v-model="renameTemplate.start_episode" :min="1" :max="9999" controls-position="right" style="width: 100px;"></el-input-number>
                     </div>
                     <div style="flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                        <el-tooltip content="列出目录中实际存在的扩展名供筛选；不选则处理目录下全部文件（点一次预览后此处才会出现扩展名）" placement="top">
+                        <el-tooltip content="这里会列出目录里实际有的文件类型（点过一次「预览效果」后才会显示）；勾选后只处理勾选的类型，不选就处理全部文件" placement="top">
                             <span>扩展名</span>
                         </el-tooltip>
-                        <el-select v-model="selectedExts" multiple collapse-tags collapse-tags-tooltip clearable placeholder="不选 = 全部文件" style="min-width: 200px; max-width: 560px;" @change="clearPreview()">
+                        <el-select v-model="selectedExts" multiple collapse-tags collapse-tags-tooltip clearable placeholder="不选就是全部文件" style="min-width: 200px; max-width: 560px;" @change="clearPreview()">
                             <el-option v-for="e in dirExts" :key="e" :label="'.' + e" :value="e"></el-option>
                         </el-select>
                         <span v-if="dirExts.length === 0" style="color: #909399; font-size: 13px;">点「预览效果」后可按扩展名筛选</span>

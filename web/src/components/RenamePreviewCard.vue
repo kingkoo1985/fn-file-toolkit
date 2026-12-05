@@ -42,7 +42,7 @@ function cycleSort(): void {
         <el-table :data="renamePreview" max-height="420">
             <el-table-column min-width="220" show-overflow-tooltip>
                 <template #header>
-                    <el-tooltip content="点击循环切换排序：名称↑→名称↓→时间↑→时间↓→大小↑→大小↓，编号顺序跟着排序走；时间为文件修改时间" placement="top">
+                    <el-tooltip content="点击列头切换排序方式（名称、时间、大小，可正序也可倒序），编号顺序跟着排序走；时间指文件的修改时间" placement="top">
                         <span :style="{ cursor: 'pointer', userSelect: 'none' }" @click="cycleSort()">原文件名 {{ SORT_LABEL[sortKey] }}{{ sortDesc ? "↓" : "↑" }}<span v-if="previewLoading" style="margin-left: 4px;">…</span></span>
                     </el-tooltip>
                 </template>

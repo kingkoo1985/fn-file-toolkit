@@ -41,9 +41,9 @@ const metaSignal = computed({
 
 /** 信号源勾选项：key 绑定 signals 字段，hint 为一句人话说明 */
 const SIGNAL_ITEMS: { key: keyof OrganizeSignals; label: string; hint: string }[] = [
-    { key: "filename", label: "文件名", hint: "从文件名解析日期（如 IMG_20260520_101010.jpg）" },
-    { key: "dirname", label: "目录名", hint: "从所在目录名继承日期（如 202605 相册导出目录）" },
-    { key: "mtime", label: "修改时间", hint: "文件最后修改时间（全链落空时的兜底）" },
+    { key: "filename", label: "文件名", hint: "从文件名里认出日期（比如 IMG_20260520_101010.jpg 这种带日期的文件名）" },
+    { key: "dirname", label: "目录名", hint: "从文件所在的文件夹名字里取日期（比如 202605 这样的相册导出文件夹）" },
+    { key: "mtime", label: "修改时间", hint: "用文件的最后修改时间估算（前面几种都认不出日期时才用它）" },
 ];
 
 /** 信号来源文案（预览/报告明细行用） */
@@ -385,7 +385,7 @@ onMounted(async () => {
 <template>
     <div>
         <!-- 功能说明（替代原三步指引卡：一行说明自适应换行，手机端不占竖向空间） -->
-        <el-alert type="info" show-icon :closable="false" title="照片智能归档" description="按拍摄时间把照片/视频整理到「前缀+日期」目录：先「预览归档计划」核对，再「开始归档」（目录带前缀隔离、可随时还原）；历史批次保留 30 天。" style="margin-bottom: 12px;" />
+        <el-alert type="info" show-icon :closable="false" title="照片智能归档" description="按拍摄时间把照片和视频整理到带前缀的日期文件夹：先点「预览归档计划」核对，确认无误再点「开始归档」；整理过的文件夹带前缀好识别，30 天内随时可以整批还原。" style="margin-bottom: 12px;" />
 
         <!-- 归档设置 -->
         <el-card class="config-card" style="margin-bottom: 12px;">
@@ -409,7 +409,15 @@ onMounted(async () => {
                 <span style="display: inline-flex; align-items: center; gap: 4px;">信号源：
                     <el-tooltip placement="top">
                         <template #content>
-                            <div style="max-width: 280px; line-height: 1.8;">按顺序尝试，优先级从前到后，暂不支持调整顺序：<br />元数据：读取照片 EXIF / 视频拍摄时间（最准，优先使用）<br /><template v-for="s in SIGNAL_ITEMS" :key="s.key">{{ s.label }}：{{ s.hint }}<br /></template></div>
+                            <div style="max-width: 320px; line-height: 1.8;">
+                                按顺序尝试，优先级从前到后，暂不支持调整顺序
+                                <div style="height: 6px;"></div>
+                                <b>元数据</b><br />读取照片、视频里记录的真实拍摄时间（最准确，优先使用）
+                                <template v-for="s in SIGNAL_ITEMS" :key="s.key">
+                                    <div style="height: 6px;"></div>
+                                    <b>{{ s.label }}</b><br />{{ s.hint }}
+                                </template>
+                            </div>
                         </template>
                         <el-icon class="hint-icon"><InfoFilled /></el-icon>
                     </el-tooltip>
@@ -422,26 +430,22 @@ onMounted(async () => {
                 </span>
             </div>
             <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 12px;">
-                <span style="display: inline-flex; align-items: center; gap: 4px;">其它配置：</span>
-                <span style="display: inline-flex; align-items: center; gap: 4px;">
-                    清理旧目录
-                    <el-tooltip content="归档完成后，删除被搬空的源目录（含其变空的父级目录链）；有文件的目录不受影响，只删空目录" placement="top">
-                        <el-icon class="hint-icon"><InfoFilled /></el-icon>
-                    </el-tooltip>：
-                    <el-switch v-model="cleanEmptyDirs" />
-                </span>
-                <span style="display: inline-flex; align-items: center; gap: 4px;">
-                    并小目录
+                <span style="display: inline-flex; align-items: center; gap: 4px;">其它配置
                     <el-tooltip placement="top">
                         <template #content>
-                            <div style="max-width: 280px; line-height: 1.8;">归档完成后，把文件数低于最小值的目录，按日期顺序顺延并入其后第一个达到最小值的目录（如 1 张、2 张的目录会一直并到后面第一个 ≥10 张的目录里）<br />该收尾在执行期按移动后的实际结果进行，预览中不可见；合并移动同样记录批次，「还原」可整批回到归档前的原状</div>
+                            <div style="max-width: 320px; line-height: 1.8;">
+                                <b>清理旧目录</b><br />归档完成后，把已经搬空的旧文件夹删掉（连带删掉因此变空的上级文件夹）；里面还有文件的文件夹不会动
+                                <div style="height: 6px;"></div>
+                                <b>并小目录</b><br />归档完成后，照片数量太少的归档文件夹（少于「小目录最小值」）会被合并进后面第一个数量达标的文件夹<br />比如只拍了 1 张、2 张的文件夹，会一直并到后面第一个满 10 张（假设最小值为 10）的文件夹里<br />注意：合并发生在归档执行完之后，按实际结果进行，预览里看不到；合并的移动也记录在批次里，点「还原」可以整批回到归档前的样子
+                            </div>
                         </template>
                         <el-icon class="hint-icon"><InfoFilled /></el-icon>
-                    </el-tooltip>：
-                    <el-switch v-model="mergeSmallDirs" />
+                    </el-tooltip>
                 </span>
+                <el-checkbox v-model="cleanEmptyDirs">清理旧目录</el-checkbox>
+                <el-checkbox v-model="mergeSmallDirs">并小目录</el-checkbox>
                 <span v-if="mergeSmallDirs" style="display: inline-flex; align-items: center; gap: 4px;">
-                    小目录最小值：
+                    小目录最小值
                     <el-input-number v-model="smallDirMin" :min="1" :max="100000" :step="1" step-strictly style="width: 130px;" />
                 </span>
             </div>
@@ -462,7 +466,7 @@ onMounted(async () => {
                             <span style="font-weight: 600;">计划移动 {{ preview.counts.planned }} · 待定 {{ preview.counts.pending }} · 内容重复 {{ preview.counts.duplicates }}</span>
                             <span v-if="preview.counts.hash_failures > 0" style="color: #e6a23c; font-size: 12px;">判重降级 {{ preview.counts.hash_failures }} 次（不确定时保留移动）</span>
                         </div>
-                        <el-alert v-if="preview.sync_hint" type="warning" title="疑似同步目录" description="所选目录下检测到同步软件标记（.syncthing / .sync*），建议先等同步落稳再归档，避免移动与同步并发冲突；仍可继续" show-icon :closable="false" style="margin-bottom: 10px;" />
+                        <el-alert v-if="preview.sync_hint" type="warning" title="疑似同步目录" description="所选目录里检测到同步软件的标记文件（如 .syncthing）。建议先等同步稳定后再归档，避免和同步软件互相干扰；也可以继续操作" show-icon :closable="false" style="margin-bottom: 10px;" />
                         <el-alert v-if="preview.counts.prefixed > 0" type="warning" title="该前缀已有未完成的整理" :description="'检测到 ' + preview.counts.prefixed + ' 个带「' + prefix + '」前缀的目录（上次归档尚未还原或清理）。预览不含其内容，但「开始归档」会被拒绝：请先在「历史记录」还原旧批次，或更换前缀。'" show-icon :closable="false" style="margin-bottom: 10px;" />
                         <el-alert v-if="preview.counts.archived > 0" type="info" title="已归档目录跳过" :description="'检测到 ' + preview.counts.archived + ' 个日期命名的已有目录（如 202605），已视为归档区：其内文件不再纳入移动计划，避免重复整理。'" show-icon :closable="false" style="margin-bottom: 10px;" />
             <el-table :data="preview.groups" max-height="360" empty-text="没有需要移动的文件">
@@ -514,7 +518,7 @@ onMounted(async () => {
             </template>
                         <div class="hint-bar">
                             <el-icon><InfoFilled /></el-icon>
-                            <span>展开目录行可看抽样明细（每目录最多 5 条）；预览不移动任何文件。确认无误后点「开始归档」，目标已存在同名时会自动加「 (2)」序号，同内容则跳过</span>
+                            <span>展开目录行可看抽样明细（每个目录最多显示 5 条）。预览不会移动任何文件，确认无误后点「开始归档」。如果目标文件夹里已有同名文件，会自动在后面加「 (2)」这样的序号；内容完全相同的文件则跳过不动</span>
                         </div>
                     </template>
 
@@ -549,7 +553,7 @@ onMounted(async () => {
                         </el-collapse>
                         <div class="hint-bar">
                             <el-icon><InfoFilled /></el-icon>
-                            <span>报告已落盘，强退重进仍可查看。「还原本批」把本批全部移动还原回原位置；如不再需要前缀，可在文件管理器中手动给目录改名</span>
+                            <span>报告已保存，关掉应用重新打开还能查看。点「还原本批」会把本批移动的所有文件放回原位置；如果不再需要前缀，可以到文件管理器里手动给目录改名</span>
                         </div>
                     </div>
 
@@ -567,7 +571,7 @@ onMounted(async () => {
                         </el-collapse>
                     </div>
 
-                    <el-empty v-if="!preview && !report && !undoResult && !showProgress" description="选择目录后点「预览归档计划」：按拍摄时间把照片/视频整理到「前缀+日期」目录（归档 → 检查报告）"></el-empty>
+                    <el-empty v-if="!preview && !report && !undoResult && !showProgress" description="选择目录后点「预览归档计划」：按拍摄时间把照片、视频整理到带前缀的日期目录，归档完还可以检查报告"></el-empty>
                 </el-tab-pane>
                 <el-tab-pane :label="batches.length > 0 ? '历史记录（' + batches.length + '）' : '历史记录'" name="history">
                     <div style="display: flex; justify-content: flex-end; margin-bottom: 8px;">
@@ -597,7 +601,7 @@ onMounted(async () => {
                     </el-table>
                     <div class="hint-bar">
                         <el-icon><InfoFilled /></el-icon>
-                        <span>批次保留 30 天（到期自动清理，还原线索随之失效）；点批次 ID 可查看该批次的报告；「还原」把该批次移动的文件/目录还原回原位置；「删除」清除批次记录、之后无法再还原</span>
+                        <span>批次保留 30 天，到期自动清理（清理后无法再还原）。点批次编号可查看该批次的报告；点「还原」把该批次移动的文件放回原位置；点「删除」清除批次记录，之后无法再还原</span>
                     </div>
                 </el-tab-pane>
             </el-tabs>

@@ -149,7 +149,7 @@ flowchart LR
 cd web && npm install && npm run build
 
 # 后端（Go 单二进制，交叉编译 linux/amd64）
-go build -o app/file-toolkit .
+go build -o app/file-toolkit ./src
 
 # 打包 fpk（前端 + 后端全量重打，打包后自动解包复核）
 python build_fpk.py

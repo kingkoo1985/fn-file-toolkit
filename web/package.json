@@ -1,0 +1,26 @@
+{
+  "name": "fn-file-toolkit-web",
+  "version": "1.2.1",
+  "private": true,
+  "description": "fnOS 工具箱前端（Vite + Vue3 + Element Plus 按需引入，构建产物输出到 ../app/www 供 fpk 打包）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vue-tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "@trimjs/web-app": "^0.7.0",
+    "element-plus": "^2.14.9",
+    "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "typescript": "^6.0.3",
+    "unplugin-vue-components": "^32.1.0",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.3.14"
+  }
+}

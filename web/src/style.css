@@ -1,0 +1,86 @@
+﻿/* 工具箱样式（精简自 feiniu-file-toolbox 布局） */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+    background: #f0f2f5;
+    -webkit-font-smoothing: antialiased;
+}
+
+.main-container { min-height: 100vh; display: flex; flex-direction: column; }
+
+.header {
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+    padding: 0 24px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.header-logo { font-size: 20px; color: var(--el-color-primary); }
+.header-title { font-size: 17px; font-weight: 600; color: #303133; white-space: nowrap; }
+.header-tag { margin-left: 2px; flex-shrink: 0; }
+.header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.header-user { display: inline-flex; align-items: center; gap: 4px; color: #909399; font-size: 13px; white-space: nowrap; }
+
+.content { flex: 1; padding: 20px; max-width: 1100px; width: 100%; margin: 0 auto; }
+.page h2 { margin-bottom: 15px; color: #303133; }
+
+.config-card { border-radius: 8px; }
+.result-card { border-radius: 8px; }
+
+.folder-browser .el-table { cursor: pointer; }
+
+/* 目录选择行：标签带图标 + 输入框自适应伸展 */
+.dir-card .el-card__body { padding: 14px 16px; }
+.dir-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dir-label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: #303133; font-weight: 500; }
+.dir-label .el-icon { color: var(--el-color-primary); }
+.dir-input { flex: 1; min-width: 220px; max-width: 480px; }
+.hint-icon { color: #909399; cursor: help; font-size: 16px; flex-shrink: 0; }
+
+/* 主 tab：图标 + 文字，间距紧凑 */
+.tab-label { display: inline-flex; align-items: center; gap: 5px; }
+.main-tabs .el-tabs__nav-wrap::after { height: 1px; }
+.main-tabs .el-tabs__item { height: 44px; font-size: 14px; }
+.main-tabs .el-tabs__item .el-icon { font-size: 15px; margin-bottom: 1px; }
+.main-tabs .el-tabs__active-bar { height: 3px; border-radius: 3px; }
+
+/* 提示行：图标 + 文字统一灰底样式 */
+.hint-bar { display: flex; align-items: flex-start; gap: 6px; margin-top: 15px; padding: 10px 12px; background: #f5f7fa; border-radius: 6px; font-size: 13px; color: #606266; line-height: 1.6; }
+.hint-bar .el-icon { color: #909399; font-size: 15px; margin-top: 3px; flex-shrink: 0; }
+
+/* 结果行（扫描/预览标题行）：标题 + 按钮两端对齐可折行 */
+.result-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-weight: 600; color: #303133; }
+.result-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* 表格内目录单元格：图标 + 路径 */
+.dir-cell { display: inline-flex; align-items: center; gap: 5px; color: #606266; }
+.dir-cell .el-icon { color: #909399; flex-shrink: 0; }
+
+/* 手机端：header 收窄折行、tab 横向滚动、间距紧凑 */
+@media (max-width: 768px) {
+    .content { padding: 12px; }
+    .header { padding: 0 12px; height: auto; min-height: 48px; flex-wrap: wrap; gap: 6px 0; padding-top: 6px; padding-bottom: 6px; }
+    .header-tag { display: none; } /* 窄屏隐藏当前功能名，tab 本身可见 */
+    .header-title { font-size: 16px; }
+    .main-tabs .el-tabs__nav-scroll { overflow-x: auto; }
+    .main-tabs .el-tabs__nav { white-space: nowrap; }
+    .main-tabs .el-tabs__item { padding: 0 12px; }
+    .dir-input { min-width: 100%; }
+    .result-head { font-size: 13px; }
+    .el-card { border-radius: 6px; }
+    .el-card .el-card__body { padding: 12px; }
+    .hint-bar { font-size: 12px; padding: 8px 10px; }
+    /* 三步条窄屏只留标题：长描述在 ~390px 卡片里会把 horizontal 步骤挤成换行错乱 */
+    .el-step__description { display: none; }
+    /* 确认弹窗（默认 420px）与固定宽 dialog（如历史 700px）超出手机视口，压到视口内 */
+    .el-message-box { max-width: 92vw; }
+    .el-dialog { max-width: 94vw; }
+}

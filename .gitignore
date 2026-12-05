@@ -1,0 +1,26 @@
+# fn-file-toolkit 子仓库 .gitignore（构建产物不入库）
+
+# 依赖
+node_modules/
+
+# 前端构建产物（web/ 执行 npm run build 直出 app/www，不入 git）
+app/www/
+
+# Go 编译产物（构建时复制进 app/，不入 git）
+file-toolkit
+app/file-toolkit
+
+# 打包产物（build_fpk.py 生成）
+dist/
+*.fpk
+
+# fpk 清单文件 manifest 不是 Python MANIFEST 产物，豁免同名模板规则
+!manifest
+
+# 本地缓存
+.DS_Store
+__pycache__/
+temp
+docs/plans
+docs/roadmap
+docs/imptant

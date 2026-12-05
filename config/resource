@@ -1,0 +1,6 @@
+{
+    "api-scope": [
+        "trim.file.userAcl",
+        "trim.file.userAccess"
+    ]
+}

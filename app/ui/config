@@ -1,0 +1,26 @@
+{
+  ".url": {
+    "fn-file-toolkit.main": {
+      "title": "工具箱",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/fn-file-toolkit",
+      "gatewaySocket": "app.sock",
+      "url": "/app/fn-file-toolkit",
+      "allUsers": true
+    },
+    "fn-file-toolkit.open": {
+      "title": "工具箱",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/fn-file-toolkit",
+      "gatewaySocket": "app.sock",
+      "url": "/app/fn-file-toolkit",
+      "fileTypes": ["xxxxxx"],
+      "noDisplay": true,
+      "allUsers": true
+    }
+  }
+}

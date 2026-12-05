@@ -45,7 +45,7 @@ def build_go() -> None:
         env = dict(os.environ, CGO_ENABLED="0", GOOS="linux", GOARCH=arch)
         out = TOOLBOX_BINS[arch]
         print("+ go build linux/%s -> %s" % (arch, os.path.relpath(out, PROJ_DIR)))
-        subprocess.run(["go", "build", "-o", out, "."], cwd=PROJ_DIR, env=env, check=True)
+        subprocess.run(["go", "build", "-o", out, "./src"], cwd=PROJ_DIR, env=env, check=True)
 
 
 def verify_package(out_path: str) -> None:

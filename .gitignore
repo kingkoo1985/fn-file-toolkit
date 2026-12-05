@@ -6,9 +6,9 @@ node_modules/
 # 前端构建产物（web/ 执行 npm run build 直出 app/www，不入 git）
 app/www/
 
-# Go 编译产物（构建时复制进 app/，不入 git）
-file-toolkit
+# Go 编译产物（build_fpk.py 双架构输出，不入 git）
 app/file-toolkit
+app/file-toolkit-*
 
 # 打包产物（build_fpk.py 生成）
 dist/

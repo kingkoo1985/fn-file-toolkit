@@ -10,10 +10,10 @@
 
 | 文件 | 职责 |
 |---|---|
-| `organize.go` | 计划扫描、预览聚合、执行移动、取消、undo、HTTP 端点 |
-| `organize_dates.go` | 五级信号源的日期解析（EXIF/视频/文件名/目录名/mtime）+ 抽样机型备注 |
-| `organize_noreplace_linux*.go` | renameat2(RENAME_NOREPLACE) 系统调用封装（amd64=316 / arm64=276） |
-| `organize_noreplace_other.go` | 非 Linux 平台降级实现（Lstat 探测 + Rename） |
+| `src/organize.go` | 计划扫描、预览聚合、执行移动、取消、undo、HTTP 端点 |
+| `src/organize_dates.go` | 五级信号源的日期解析（EXIF/视频/文件名/目录名/mtime）+ 抽样机型备注 |
+| `src/organize_noreplace_linux*.go` | renameat2(RENAME_NOREPLACE) 系统调用封装（amd64=316 / arm64=276） |
+| `src/organize_noreplace_other.go` | 非 Linux 平台降级实现（Lstat 探测 + Rename） |
 | `web/src/components/OrganizerPanel.vue` | 前端交互（预览→执行→报告→撤销） |
 
 ## 2. 端点与生命周期总览
@@ -101,7 +101,7 @@ flowchart TD
 
 `planOrganize` 产出后经 `buildPreviewResult` 聚合：
 
-- **groups**：按目标目录分组，正常项不逐行返回，每目录只带 `count` + **抽样 ≤5 条**（`organize.go:506-511`）；
+- **groups**：按目标目录分组，正常项不逐行返回，每目录只带 `count` + **抽样 ≤5 条**（`src/organize.go:506-511`）；
 - **归档痕迹提示**：counts 附 `prefixed`（root 一级当前前缀目录数——上次整理未还原，execute 将 400）与 `archived`（root 一级日期命名目录数——已视为归档区跳过），前端预览区以警示条呈现，教育用户先还原/换前缀；
 - 抽样中 `source=exif` 的项附加 **meta 备注**：`readEXIFMetaNote` 读同文件 EXIF 的 Make/Model + 拍摄时刻，拼成 `"NIKON CORPORATION NIKON D5200 03:57"`：
   - 时刻与归档信号**同源同校验**——同样走 `parseEXIFTimestamp`（拒绝全零/1970/1904 脏值、Original 无效回落 DateTime），只取 `HH:MM`；
@@ -182,4 +182,4 @@ flowchart TD
 ---
 
 作者：hehuosheng
-版本：v1.1（2026-12-05，对应代码 organize.go / organize_dates.go 当前 master 工作区状态；v1.1 移除收尾 finalize 功能——归档目录保留前缀，不再需要时手动改名）
+版本：v1.1（2026-12-05，对应代码 src/organize.go / src/organize_dates.go 当前 master 工作区状态；v1.1 移除收尾 finalize 功能——归档目录保留前缀，不再需要时手动改名）

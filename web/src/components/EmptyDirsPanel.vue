@@ -80,12 +80,10 @@ async function deleteSelected(): Promise<void> {
 
 <template>
     <div>
+        <el-alert type="info" show-icon :closable="false" title="空文件夹清理" description="扫描两类可清理的文件夹：「完全空」（里面什么都没有）和「仅垃圾文件」（里面只有系统自动生成的文件，如 .DS_Store、Thumbs.db）。注意：只包含空子文件夹的外层文件夹不会出现在结果里，删掉里面的空文件夹后重新扫描，它自己就会出现。" style="margin-bottom: 12px;" />
         <el-card class="config-card" style="margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                 <el-button type="primary" :loading="loading" @click="scan()">扫描空文件夹</el-button>
-                <el-tooltip content="「完全空」= 目录内没有任何内容；「仅垃圾文件」= 目录内只有系统生成的文件（.DS_Store / Thumbs.db / desktop.ini）。注意：只包含空子目录的外层目录不会被标记，删除内层后重新扫描即可" placement="top">
-                    <el-icon class="hint-icon"><InfoFilled /></el-icon>
-                </el-tooltip>
             </div>
         </el-card>
 

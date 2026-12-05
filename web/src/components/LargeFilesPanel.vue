@@ -119,6 +119,6 @@ async function deleteSelected(): Promise<void> {
                 <span>删除即移入 fnOS 系统回收站（可还原），不会直接释放空间；确认无需保留时可再到系统回收站清空</span>
             </div>
         </el-card>
-        <el-empty v-else-if="!loading" description="选择目录后点击「开始扫描」，按大小降序列出大文件"></el-empty>
+        <el-empty v-else-if="!loading" description="选择目录后点击「开始扫描」，按大小从大到小列出大文件"></el-empty>
     </div>
 </template>

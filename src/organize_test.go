@@ -73,7 +73,7 @@ func TestPlanOrganizeIntegration(t *testing.T) {
 	// root 一级日期命名目录（去前缀后的归档产物形态）：已归档区整棵排除，不进计划
 	writeAgedFile(t, filepath.Join(root, "202605", "done.jpg"), BuildJPEGWithEXIF("2026:05:20 10:00:00"), time.Hour)
 
-	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now)
+	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now, nil)
 	if err != nil {
 		t.Fatalf("planOrganize 出错: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestPlanOrganizeIntegration(t *testing.T) {
 	}
 
 	// Recursive=false：子目录文件全部忽略，只处理 root 第一层平铺文件（5 个：exif/微信/护栏/mtime/video）
-	plan2, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: false, Signals: allSignals()}, now)
+	plan2, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: false, Signals: allSignals()}, now, nil)
 	if err != nil {
 		t.Fatalf("Recursive=false planOrganize 出错: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestPlanOrganizeIntegration(t *testing.T) {
 	}
 
 	// day 模板：目录段为完整日期 YYYYMMDD
-	plan3, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "day", Recursive: false, Signals: allSignals()}, now)
+	plan3, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "day", Recursive: false, Signals: allSignals()}, now, nil)
 	if err != nil {
 		t.Fatalf("day 模板 planOrganize 出错: %v", err)
 	}
@@ -154,19 +154,19 @@ func TestPlanOrganizeSyncHint(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root1, ".syncthing"), 0o755); err != nil {
 		t.Fatalf("创建 .syncthing 失败: %v", err)
 	}
-	if plan, err := planOrganize(organizeOptions{Root: root1, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now); err != nil || !plan.SyncHint {
+	if plan, err := planOrganize(organizeOptions{Root: root1, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now, nil); err != nil || !plan.SyncHint {
 		t.Errorf(".syncthing 存在时 syncHint 应为 true (err=%v, syncHint=%v)", err, plan.SyncHint)
 	}
 	root2 := filepath.Clean(t.TempDir())
 	if err := os.Mkdir(filepath.Join(root2, ".syncArchive"), 0o755); err != nil {
 		t.Fatalf("创建 .syncArchive 失败: %v", err)
 	}
-	if plan, err := planOrganize(organizeOptions{Root: root2, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now); err != nil || !plan.SyncHint {
+	if plan, err := planOrganize(organizeOptions{Root: root2, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now, nil); err != nil || !plan.SyncHint {
 		t.Errorf(".sync 开头目录存在时 syncHint 应为 true (err=%v, syncHint=%v)", err, plan.SyncHint)
 	}
 	root3 := filepath.Clean(t.TempDir())
 	writeAgedFile(t, filepath.Join(root3, "a.txt"), []byte("普通"), time.Hour)
-	if plan, err := planOrganize(organizeOptions{Root: root3, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now); err != nil || plan.SyncHint {
+	if plan, err := planOrganize(organizeOptions{Root: root3, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now, nil); err != nil || plan.SyncHint {
 		t.Errorf("无同步目录时 syncHint 应为 false (err=%v, syncHint=%v)", err, plan.SyncHint)
 	}
 }
@@ -180,7 +180,7 @@ func TestPlanOrganizeDuplicates(t *testing.T) {
 	pB := writeAgedFile(t, filepath.Join(root, "b.jpg"), BuildJPEGWithEXIF("2026:05:21 10:00:00"), time.Hour)
 	writeAgedFile(t, filepath.Join(root, "KK202605", "a.jpg"), BuildJPEGWithEXIF("2026:05:20 10:00:00"), time.Hour) // 与源完全同内容 → Duplicates
 	writeAgedFile(t, filepath.Join(root, "KK202605", "b.jpg"), BuildJPEGWithEXIF("2026:05:21 11:22:33"), time.Hour) // 同大小不同内容 → 照常进 items
-	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now)
+	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: allSignals()}, now, nil)
 	if err != nil {
 		t.Fatalf("planOrganize 出错: %v", err)
 	}
@@ -210,7 +210,7 @@ func TestPlanOrganizeEmptyPrefix(t *testing.T) {
 	root := filepath.Clean(t.TempDir())
 	now := time.Now()
 	p := writeAgedFile(t, filepath.Join(root, "album", "20260512", "note.txt"), []byte("空前缀"), time.Hour)
-	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "", Template: "month", Recursive: true, Signals: allSignals()}, now)
+	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "", Template: "month", Recursive: true, Signals: allSignals()}, now, nil)
 	if err != nil {
 		t.Fatalf("planOrganize 出错: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestPlanOrganizeMtime1970(t *testing.T) {
 	if err := os.Chtimes(p, stale, stale); err != nil {
 		t.Fatalf("拨回 1970 失败: %v", err)
 	}
-	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: organizeSignals{Mtime: true}}, now)
+	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: organizeSignals{Mtime: true}}, now, nil)
 	if err != nil {
 		t.Fatalf("planOrganize 出错: %v", err)
 	}
@@ -442,7 +442,7 @@ func TestPlanOrganizePending(t *testing.T) {
 	root := filepath.Clean(t.TempDir())
 	now := time.Now()
 	p := writeAgedFile(t, filepath.Join(root, "note.txt"), []byte("无信号且 mtime 关闭"), time.Hour)
-	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: organizeSignals{Exif: true, Video: true, Filename: true, Dirname: true, Mtime: false}}, now)
+	plan, err := planOrganize(organizeOptions{Root: root, Prefix: "KK", Template: "month", Recursive: true, Signals: organizeSignals{Exif: true, Video: true, Filename: true, Dirname: true, Mtime: false}}, now, nil)
 	if err != nil {
 		t.Fatalf("planOrganize 出错: %v", err)
 	}
@@ -790,7 +790,7 @@ func TestOrganizeExecuteEndpoint(t *testing.T) {
 		t.Errorf("落盘报告 = %+v, want Moved=4 Failed=0", repOnDisk)
 	}
 	// 幂等重扫：同参数再 plan，前缀目录整棵排除，待移动 0 项
-	plan, err := planOrganize(opts, time.Now())
+	plan, err := planOrganize(opts, time.Now(), nil)
 	if err != nil {
 		t.Fatalf("第二轮 planOrganize 出错: %v", err)
 	}

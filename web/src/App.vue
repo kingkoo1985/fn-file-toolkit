@@ -1,40 +1,39 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { onMounted, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
-import { Box, User, Clock, InfoFilled, EditPen, CopyDocument, FolderDelete, Files, Camera } from "@element-plus/icons-vue";
-import { fetchFsList, fetchMe } from "@/api/client";
+import { InfoFilled, EditPen, CopyDocument, FolderDelete, Files, Camera } from "@element-plus/icons-vue";
+import { fetchFsList } from "@/api/client";
 import { useRename } from "@/composables/useRename";
-import { useRenameHistory } from "@/composables/useRenameHistory";
-import { pickDirectory, prewarmHost } from "@/api/trimSdk";
-import type { MeInfo } from "@/types";
+import { pickDirectory, prewarmHost, setWindowTitle } from "@/api/trimSdk";
 import RenameConfigCard from "@/components/RenameConfigCard.vue";
 import RenamePreviewCard from "@/components/RenamePreviewCard.vue";
-import RenameHistoryDialog from "@/components/RenameHistoryDialog.vue";
 import DedupPanel from "@/components/DedupPanel.vue";
 import EmptyDirsPanel from "@/components/EmptyDirsPanel.vue";
 import LargeFilesPanel from "@/components/LargeFilesPanel.vue";
 import OrganizerPanel from "@/components/OrganizerPanel.vue";
+import FileContextMenu from "@/components/FileContextMenu.vue";
 
-const me = reactive<MeInfo>({ uid: 0, username: "", isadmin: false });
-const showRenameHistoryDialog = ref(false);
 const activeTab = ref("rename");
 
-/** 各 tab 在顶栏显示的功能名 */
+/** 各功能名（无顶部导航栏，随 tab 切换显示到应用窗口标题） */
 const TAB_TITLE: Record<string, string> = { rename: "文件重命名", dedup: "文件去重", emptydirs: "空文件夹清理", largefiles: "大文件扫描", organizer: "照片归类" };
 
+// 切换功能时把功能名同步到宿主窗口标题（首加载 immediate 立即设置一次）
+watch(
+    activeTab,
+    (tab) => {
+        void setWindowTitle("文件管家 · " + (TAB_TITLE[tab] || tab));
+    },
+    { immediate: true },
+);
+
 const { renameDir, renamePreview, previewed, clearPreview } = useRename();
-const { loadRenameHistory } = useRenameHistory();
 
 // 解析 URL 查询参数（右键入口由 fnOS 追加 ?path=...）
 function queryParam(name: string): string {
     const m = new RegExp("[?&]" + name + "=([^&]*)").exec(location.search);
     return m ? decodeURIComponent(m[1]) : "";
-}
-
-async function openRenameHistoryDialog(): Promise<void> {
-    await loadRenameHistory();
-    showRenameHistoryDialog.value = true;
 }
 
 /** 打开 fnOS 系统目录选择器（官方 pickUserFile，选择即授权），成功后设为当前目录 */
@@ -50,52 +49,31 @@ async function chooseFolder(): Promise<void> {
     }
 }
 
-onMounted(async () => {
+onMounted(() => {
     prewarmHost(); // 预热宿主连接：把握手超时消化在加载期，用户点「选择目录」时已就绪
-    try {
-        const data = await fetchMe();
-        me.uid = data.uid;
-        me.username = data.username;
-        me.isadmin = !!data.isadmin;
-    } catch (e) {
-        console.warn("获取用户信息失败", e);
-    }
     // 右键入口：fnOS 追加 ?path=，可能是文件或目录
     const initPath = queryParam("path");
     if (initPath) {
-        try {
-            await fetchFsList(initPath);
-            renameDir.value = initPath.replace(/\/+$/, "");
-        } catch {
-            // 不是目录则当作文件，取其所在目录
-            const dir = initPath.replace(/\/[^/]*$/, "");
-            if (dir && dir !== initPath) {
-                renameDir.value = dir;
-                ElMessage.info("已定位到文件所在目录：" + dir);
+        void (async () => {
+            try {
+                await fetchFsList(initPath);
+                renameDir.value = initPath.replace(/\/+$/, "");
+            } catch {
+                // 不是目录则当作文件，取其所在目录
+                const dir = initPath.replace(/\/[^/]*$/, "");
+                if (dir && dir !== initPath) {
+                    renameDir.value = dir;
+                    ElMessage.info("已定位到文件所在目录：" + dir);
+                }
             }
-        }
+        })();
     }
 });
 </script>
 
 <template>
     <div class="main-container">
-        <!-- 顶部导航 -->
-        <header class="header">
-            <div class="header-left">
-                <el-icon class="header-logo"><Box /></el-icon>
-                <span class="header-title">文件管家</span>
-                <el-tag size="small" type="info" effect="plain" class="header-tag">{{ TAB_TITLE[activeTab] }}</el-tag>
-            </div>
-            <div class="header-right">
-                <span v-if="me.username" class="header-user">
-                    <el-icon><User /></el-icon>{{ me.username }}{{ me.isadmin ? '（管理员）' : '' }}
-                </span>
-                <el-button size="small" :icon="Clock" @click="openRenameHistoryDialog()">撤销历史</el-button>
-            </div>
-        </header>
-
-        <!-- 主内容区 -->
+        <!-- 主内容区（无顶部导航栏：功能名随 tab 显示在应用窗口标题上） -->
         <main class="content">
             <div class="page">
                 <!-- 目录选择（各功能共享当前目录） -->
@@ -147,6 +125,6 @@ onMounted(async () => {
         </main>
     </div>
 
-    <!-- 撤销历史对话框 -->
-    <RenameHistoryDialog v-model="showRenameHistoryDialog" />
+    <!-- 扫描结果的文件/目录右键菜单（全局单例，各面板共用） -->
+    <FileContextMenu />
 </template>

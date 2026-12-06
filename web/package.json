@@ -2,7 +2,7 @@
   "name": "fn-file-toolkit-web",
   "version": "1.2.1",
   "private": true,
-  "description": "fnOS 工具箱前端（Vite + Vue3 + Element Plus 按需引入，构建产物输出到 ../app/www 供 fpk 打包）",
+  "description": "fnOS 文件管家前端（Vite + Vue3 + Element Plus 按需引入，构建产物输出到 ../app/www 供 fpk 打包）",
   "type": "module",
   "scripts": {
     "dev": "vite",

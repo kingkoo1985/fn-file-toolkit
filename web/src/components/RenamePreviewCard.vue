@@ -39,7 +39,7 @@ function cycleSort(): void {
                 <el-button type="success" :loading="executing" @click="executeRename()">确认重命名</el-button>
             </div>
         </template>
-        <el-table :data="renamePreview" max-height="420">
+        <el-table :data="renamePreview" max-height="480">
             <el-table-column min-width="220" show-overflow-tooltip>
                 <template #header>
                     <el-tooltip content="点击列头切换排序方式（名称、时间、大小，可正序也可倒序），编号顺序跟着排序走；时间指文件的修改时间" placement="top">

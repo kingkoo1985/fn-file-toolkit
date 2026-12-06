@@ -1,7 +1,7 @@
 {
   ".url": {
     "fn-file-toolkit.main": {
-      "title": "工具箱",
+      "title": "文件管家",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "",
@@ -11,7 +11,7 @@
       "allUsers": true
     },
     "fn-file-toolkit.open": {
-      "title": "工具箱",
+      "title": "文件管家",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "",

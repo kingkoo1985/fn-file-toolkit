@@ -1,4 +1,4 @@
-﻿/* 工具箱样式（精简自 feiniu-file-toolbox 布局） */
+﻿/* 文件管家样式（精简自 feiniu-file-toolbox 布局） */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
@@ -8,26 +8,6 @@ body {
 }
 
 .main-container { min-height: 100vh; display: flex; flex-direction: column; }
-
-.header {
-    background: #fff;
-    box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
-    padding: 0 24px;
-    height: 56px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    position: sticky;
-    top: 0;
-    z-index: 10;
-}
-
-.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.header-logo { font-size: 20px; color: var(--el-color-primary); }
-.header-title { font-size: 17px; font-weight: 600; color: #303133; white-space: nowrap; }
-.header-tag { margin-left: 2px; flex-shrink: 0; }
-.header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.header-user { display: inline-flex; align-items: center; gap: 4px; color: #909399; font-size: 13px; white-space: nowrap; }
 
 .content { flex: 1; padding: 20px; max-width: 1100px; width: 100%; margin: 0 auto; }
 .page h2 { margin-bottom: 15px; color: #303133; }
@@ -64,12 +44,9 @@ body {
 .dir-cell { display: inline-flex; align-items: center; gap: 5px; color: #606266; }
 .dir-cell .el-icon { color: #909399; flex-shrink: 0; }
 
-/* 手机端：header 收窄折行、tab 横向滚动、间距紧凑 */
+/* 手机端：tab 横向滚动、间距紧凑 */
 @media (max-width: 768px) {
     .content { padding: 12px; }
-    .header { padding: 0 12px; height: auto; min-height: 48px; flex-wrap: wrap; gap: 6px 0; padding-top: 6px; padding-bottom: 6px; }
-    .header-tag { display: none; } /* 窄屏隐藏当前功能名，tab 本身可见 */
-    .header-title { font-size: 16px; }
     .main-tabs .el-tabs__nav-scroll { overflow-x: auto; }
     .main-tabs .el-tabs__nav { white-space: nowrap; }
     .main-tabs .el-tabs__item { padding: 0 12px; }

@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     DedupPanel: typeof import('./src/components/DedupPanel.vue')['default']
+    DeleteConfirmDialog: typeof import('./src/components/DeleteConfirmDialog.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElButton: typeof import('element-plus/es')['ElButton']
     ElCard: typeof import('element-plus/es')['ElCard']
@@ -38,10 +39,10 @@ declare module 'vue' {
     ElTag: typeof import('element-plus/es')['ElTag']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
     EmptyDirsPanel: typeof import('./src/components/EmptyDirsPanel.vue')['default']
+    FileContextMenu: typeof import('./src/components/FileContextMenu.vue')['default']
     LargeFilesPanel: typeof import('./src/components/LargeFilesPanel.vue')['default']
     OrganizerPanel: typeof import('./src/components/OrganizerPanel.vue')['default']
     RenameConfigCard: typeof import('./src/components/RenameConfigCard.vue')['default']
-    RenameHistoryDialog: typeof import('./src/components/RenameHistoryDialog.vue')['default']
     RenamePreviewCard: typeof import('./src/components/RenamePreviewCard.vue')['default']
   }
 }

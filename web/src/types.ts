@@ -1,10 +1,3 @@
-/** 后端 /api/me 返回的当前登录用户信息 */
-export interface MeInfo {
-    uid: number;
-    username: string;
-    isadmin: boolean;
-}
-
 /** /api/fs/list 返回的子目录项 */
 export interface FsDirItem {
     name: string;
@@ -82,27 +75,6 @@ export interface RenameExecuteResult {
 export interface RenameSubmitItem {
     original_path: string;
     new_name: string;
-}
-
-/** 历史记录中的单文件明细 */
-export interface HistoryFileItem {
-    original_path: string;
-    new_path: string;
-}
-
-/** /api/rename/history 返回的历史批次 */
-export interface HistoryItem {
-    operation_id: string;
-    renamed_at: string;
-    username: string;
-    file_count: number;
-    files: HistoryFileItem[];
-}
-
-/** /api/rename/undo 返回结构 */
-export interface RenameUndoResult {
-    success: boolean;
-    success_count: number;
 }
 
 /** 扫描类接口（dedup/emptydirs/largefiles）返回的扫描统计 */

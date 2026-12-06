@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
-import "element-plus/es/components/message-box/style/css";
 import { fetchDedupScan } from "@/api/client";
-import { moveToTrashbin } from "@/api/fnosWs";
+import { deletePaths } from "@/api/fnosWs";
 import { useRename } from "@/composables/useRename";
+import { fileContextMenu } from "@/composables/useFileContextMenu";
 import { formatBytes, formatTime } from "@/utils";
 import type { DedupAlgo, DedupGroup, DedupSample, DedupScanResult } from "@/types";
+import DeleteConfirmDialog from "@/components/DeleteConfirmDialog.vue";
 
 const { renameDir } = useRename();
 
@@ -70,21 +71,17 @@ function groupSelectedCount(files: { path: string }[]): number {
 }
 
 const deleting = ref(false);
+const showDeleteConfirm = ref(false);
 
-/** 勾选项移入 fnOS 系统回收站，成功后从结果中剔除（剩余不足 2 个的组不再构成重复） */
-async function deleteSelected(): Promise<void> {
+/** 勾选项删除（toTrash=true 移入系统回收站，否则直接删除），成功后从结果中剔除（剩余不足 2 个的组不再构成重复） */
+async function deleteSelected(toTrash: boolean): Promise<void> {
     if (selected.value.length === 0) {
         ElMessage.warning("请先勾选待删除的重复文件");
         return;
     }
-    try {
-        await ElMessageBox.confirm("将把勾选的 " + selected.value.length + " 个文件移入 fnOS 系统回收站，可随时在系统回收站中还原。确定继续？", "移入回收站", { type: "warning", confirmButtonText: "移入回收站", cancelButtonText: "取消" });
-    } catch {
-        return;
-    }
     deleting.value = true;
     try {
-        const { deleted, failed } = await moveToTrashbin(selected.value);
+        const { deleted, failed } = await deletePaths(selected.value, toTrash);
         const removed = new Set(deleted);
         const groups: DedupGroup[] = [];
         let totalWasted = 0;
@@ -99,7 +96,7 @@ async function deleteSelected(): Promise<void> {
         }
         result.value = { ...result.value!, groups, group_count: groups.length, total_wasted: totalWasted };
         if (deleted.length > 0) {
-            ElMessage.success("已移入回收站 " + deleted.length + " 个文件");
+            ElMessage.success((toTrash ? "已移入回收站 " : "已删除 ") + deleted.length + " 个文件");
         }
         if (failed.length > 0) {
             ElMessage.warning("有 " + failed.length + " 个文件未能删除（可能无权限或被占用），可稍后重试");
@@ -140,16 +137,16 @@ async function deleteSelected(): Promise<void> {
                     <div class="result-actions">
                         <el-button size="small" @click="keepFirstOnly()">清空勾选</el-button>
                         <el-button size="small" @click="onSelectAll()">默认勾选</el-button>
-                        <el-button size="small" type="danger" :loading="deleting" :disabled="selected.length === 0" @click="deleteSelected()">移入回收站（{{ selected.length }}）</el-button>
+                        <el-button size="small" type="danger" :loading="deleting" :disabled="selected.length === 0" @click="showDeleteConfirm = true">删除（{{ selected.length }}）</el-button>
                     </div>
                 </div>
             </template>
-            <el-table :data="result.groups" empty-text="没有发现重复文件">
+            <el-table :data="result.groups" max-height="480" empty-text="没有发现重复文件">
                 <el-table-column type="expand">
                     <template #default="{ row }">
                         <div style="padding: 6px 24px;">
                             <el-checkbox-group v-model="selected">
-                                <div v-for="(f, idx) in row.files" :key="f.path" style="padding: 4px 0; display: flex; align-items: center; gap: 8px;">
+                                <div v-for="(f, idx) in row.files" :key="f.path" style="padding: 4px 0; display: flex; align-items: center; gap: 8px; cursor: default;" @contextmenu.prevent="fileContextMenu($event, f.path, false)">
                                     <el-checkbox :value="f.path" style="margin-right: 0;">
                                         <span :style="{ color: idx === 0 ? '#67c23a' : '', fontWeight: idx === 0 ? '600' : '400' }">{{ idx === 0 ? '保留' : '待删' }}｜{{ f.path }}</span>
                                     </el-checkbox>
@@ -177,9 +174,10 @@ async function deleteSelected(): Promise<void> {
             </el-table>
             <div class="hint-bar">
                 <el-icon><InfoFilled /></el-icon>
-                <span>展开每组可调整「保留/待删」：默认保留每组第一个文件（绿色），勾选其余为待删；删除即移入 fnOS 系统回收站，可在系统回收站中还原</span>
+                <span>展开每组可调整「保留/待删」：默认保留每组第一个文件（绿色），勾选其余为待删；在文件上点右键可直接打开、定位到文件管理器或查看属性；删除默认移入系统回收站（可还原），取消勾选则直接删除</span>
             </div>
         </el-card>
         <el-empty v-else-if="!loading" description="选择目录后点击「开始扫描」，查找内容重复的文件"></el-empty>
+        <DeleteConfirmDialog v-model="showDeleteConfirm" :text="'将把勾选的 ' + selected.length + ' 个重复文件删除。'" @confirm="deleteSelected" />
     </div>
 </template>

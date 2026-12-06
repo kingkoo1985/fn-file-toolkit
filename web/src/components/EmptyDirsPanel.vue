@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { InfoFilled, Folder } from "@element-plus/icons-vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
-import "element-plus/es/components/message-box/style/css";
 import { fetchEmptyDirsScan } from "@/api/client";
-import { moveToTrashbin } from "@/api/fnosWs";
+import { deletePaths } from "@/api/fnosWs";
 import { useRename } from "@/composables/useRename";
+import { fileContextMenu } from "@/composables/useFileContextMenu";
 import type { EmptyDirsScanResult } from "@/types";
+import DeleteConfirmDialog from "@/components/DeleteConfirmDialog.vue";
 
 const { renameDir } = useRename();
 
@@ -48,23 +49,19 @@ async function scan(): Promise<void> {
 }
 
 const deleting = ref(false);
+const showDeleteConfirm = ref(false);
 
-/** 勾选目录移入 fnOS 系统回收站，成功后自动重新扫描（删除子目录后父目录可能变空） */
-async function deleteSelected(): Promise<void> {
+/** 勾选目录删除（toTrash=true 移入系统回收站，否则直接删除），成功后自动重新扫描（删除子目录后父目录可能变空） */
+async function deleteSelected(toTrash: boolean): Promise<void> {
     if (selected.value.length === 0) {
         ElMessage.warning("请先勾选待删除的目录");
         return;
     }
-    try {
-        await ElMessageBox.confirm("将把勾选的 " + selected.value.length + " 个目录（含其中的垃圾文件）移入 fnOS 系统回收站，可随时还原。确定继续？", "移入回收站", { type: "warning", confirmButtonText: "移入回收站", cancelButtonText: "取消" });
-    } catch {
-        return;
-    }
     deleting.value = true;
     try {
-        const { deleted, failed } = await moveToTrashbin(selected.value);
+        const { deleted, failed } = await deletePaths(selected.value, toTrash);
         if (deleted.length > 0) {
-            ElMessage.success("已移入回收站 " + deleted.length + " 个目录");
+            ElMessage.success((toTrash ? "已移入回收站 " : "已删除 ") + deleted.length + " 个目录");
         }
         if (failed.length > 0) {
             ElMessage.warning("有 " + failed.length + " 个目录未能删除（可能无权限或被占用），可稍后重试");
@@ -91,10 +88,10 @@ async function deleteSelected(): Promise<void> {
             <template #header>
                 <div class="result-head">
                     <span>扫描结果：{{ result.dir_count }} 个可清理目录（已勾选 {{ selected.length }} 个）</span>
-                    <el-button size="small" type="danger" :loading="deleting" :disabled="selected.length === 0" @click="deleteSelected()">移入回收站（{{ selected.length }}）</el-button>
+                    <el-button size="small" type="danger" :loading="deleting" :disabled="selected.length === 0" @click="showDeleteConfirm = true">删除（{{ selected.length }}）</el-button>
                 </div>
             </template>
-            <el-table :data="result.dirs" max-height="480" empty-text="没有发现空文件夹" @selection-change="(rows: { path: string }[]) => (selected = rows.map((row) => row.path))">
+            <el-table :data="result.dirs" max-height="480" empty-text="没有发现空文件夹" @selection-change="(rows: { path: string }[]) => (selected = rows.map((row) => row.path))" @row-contextmenu="(row: { path: string }, _col: unknown, ev: MouseEvent) => fileContextMenu(ev, row.path, true)">
                 <el-table-column type="selection" width="50" align="center" />
                 <el-table-column label="目录路径" min-width="300" show-overflow-tooltip>
                     <template #default="{ row }"><span class="dir-cell"><el-icon><Folder /></el-icon>{{ row.path }}</span></template>
@@ -107,9 +104,10 @@ async function deleteSelected(): Promise<void> {
             </el-table>
             <div class="hint-bar">
                 <el-icon><InfoFilled /></el-icon>
-                <span>删除即移入 fnOS 系统回收站（可还原）；删除后自动重新扫描，新变空的父目录会出现在结果中</span>
+                <span>在目录行上点右键可在文件管理器中打开或查看属性；删除默认移入系统回收站（可还原）；删除后自动重新扫描，新变空的父目录会出现在结果中</span>
             </div>
         </el-card>
         <el-empty v-else-if="!loading" description="选择目录后点击「扫描空文件夹」，查找空目录与仅含垃圾文件的目录"></el-empty>
+        <DeleteConfirmDialog v-model="showDeleteConfirm" :text="'将把勾选的 ' + selected.length + ' 个目录（含其中的垃圾文件）删除。'" @confirm="deleteSelected" />
     </div>
 </template>

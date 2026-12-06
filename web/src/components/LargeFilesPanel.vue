@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
-import "element-plus/es/components/message-box/style/css";
 import { fetchLargeFilesScan } from "@/api/client";
-import { moveToTrashbin } from "@/api/fnosWs";
+import { deletePaths } from "@/api/fnosWs";
 import { useRename } from "@/composables/useRename";
+import { fileContextMenu } from "@/composables/useFileContextMenu";
 import { formatBytes, formatTime } from "@/utils";
+import DeleteConfirmDialog from "@/components/DeleteConfirmDialog.vue";
 import type { LargeFilesScanResult } from "@/types";
 
 const { renameDir } = useRename();
@@ -48,27 +49,23 @@ function selectedSize(): number {
 }
 
 const deleting = ref(false);
+const showDeleteConfirm = ref(false);
 
-/** 勾选文件移入 fnOS 系统回收站，成功后从结果中剔除并重算统计 */
-async function deleteSelected(): Promise<void> {
+/** 勾选文件删除（toTrash=true 移入系统回收站，否则直接删除），成功后从结果中剔除并重算统计 */
+async function deleteSelected(toTrash: boolean): Promise<void> {
     if (selected.value.length === 0) {
         ElMessage.warning("请先勾选待删除的文件");
         return;
     }
-    try {
-        await ElMessageBox.confirm("将把勾选的 " + selected.value.length + " 个文件（共 " + formatBytes(selectedSize()) + "）移入 fnOS 系统回收站，可随时还原。确定继续？", "移入回收站", { type: "warning", confirmButtonText: "移入回收站", cancelButtonText: "取消" });
-    } catch {
-        return;
-    }
     deleting.value = true;
     try {
-        const { deleted, failed } = await moveToTrashbin(selected.value);
+        const { deleted, failed } = await deletePaths(selected.value, toTrash);
         const removed = new Set(deleted);
         const files = result.value!.files.filter((f) => !removed.has(f.path));
         result.value = { ...result.value!, files, file_count: files.length, total_size: files.reduce((sum, f) => sum + f.size, 0) };
         selected.value = [];
         if (deleted.length > 0) {
-            ElMessage.success("已移入回收站 " + deleted.length + " 个文件");
+            ElMessage.success((toTrash ? "已移入回收站 " : "已删除 ") + deleted.length + " 个文件");
         }
         if (failed.length > 0) {
             ElMessage.warning("有 " + failed.length + " 个文件未能删除（可能无权限或被占用），可稍后重试");
@@ -96,10 +93,10 @@ async function deleteSelected(): Promise<void> {
             <template #header>
                 <div class="result-head">
                     <span>扫描结果：{{ result.file_count }} 个大文件，共 {{ formatBytes(result.total_size) }}（已勾选 {{ selected.length }} 个 / {{ formatBytes(selectedSize()) }}）</span>
-                    <el-button size="small" type="danger" :loading="deleting" :disabled="selected.length === 0" @click="deleteSelected()">移入回收站（{{ selected.length }}）</el-button>
+                    <el-button size="small" type="danger" :loading="deleting" :disabled="selected.length === 0" @click="showDeleteConfirm = true">删除（{{ selected.length }}）</el-button>
                 </div>
             </template>
-            <el-table :data="result.files" max-height="480" empty-text="没有发现超过阈值的大文件" @selection-change="(rows: { path: string }[]) => (selected = rows.map((row) => row.path))">
+            <el-table :data="result.files" max-height="480" empty-text="没有发现超过阈值的大文件" @selection-change="(rows: { path: string }[]) => (selected = rows.map((row) => row.path))" @row-contextmenu="(row: { path: string }, _col: unknown, ev: MouseEvent) => fileContextMenu(ev, row.path, false)">
                 <el-table-column type="selection" width="50" align="center" />
                 <el-table-column label="文件名" min-width="220" show-overflow-tooltip>
                     <template #default="{ row }">{{ row.name }}</template>
@@ -116,9 +113,10 @@ async function deleteSelected(): Promise<void> {
             </el-table>
             <div class="hint-bar">
                 <el-icon><InfoFilled /></el-icon>
-                <span>删除即移入 fnOS 系统回收站（可还原），不会直接释放空间；确认无需保留时可再到系统回收站清空</span>
+                <span>在文件行上点右键可直接打开、定位到文件管理器或查看属性；删除默认移入系统回收站（可还原），不会直接释放空间；确认无需保留时可再到系统回收站清空</span>
             </div>
         </el-card>
         <el-empty v-else-if="!loading" description="选择目录后点击「开始扫描」，按大小从大到小列出大文件"></el-empty>
+        <DeleteConfirmDialog v-model="showDeleteConfirm" :text="'将把勾选的 ' + selected.length + ' 个文件（共 ' + formatBytes(selectedSize()) + '）删除。'" @confirm="deleteSelected" />
     </div>
 </template>

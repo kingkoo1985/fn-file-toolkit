@@ -13,11 +13,6 @@ interface FnosWsResponse {
     si?: string;
 }
 
-/** file.prop 响应：prop 数组与请求 files 顺序一一对应，文件不存在时该项 errno=4100 */
-interface PropResponse extends FnosWsResponse {
-    prop?: { errno?: number }[];
-}
-
 /** 待响应的业务请求 */
 interface PendingEntry {
     resolve: (v: FnosWsResponse) => void;
@@ -195,7 +190,7 @@ async function ensureConnected(): Promise<void> {
     }
 }
 
-/** 发送一个签名业务帧，不等待响应（用于 file.rm 这类无同步响应帧的端点，网页前端同为乐观处理） */
+/** 发送一个签名业务帧，不等待响应（仅供 request 内部使用；心跳直接 ws.send） */
 async function sendFrame(frame: Record<string, unknown>): Promise<void> {
     await ensureConnected();
     const json = JSON.stringify(frame);
@@ -215,34 +210,23 @@ async function request(req: string, params: Record<string, unknown>, timeoutMs: 
     });
 }
 
-/** 移入回收站的结果：deleted=确认已移入的路径；failed=校验时仍存在的路径（无权限/被占用等） */
+/** 删除的结果：deleted=已受理删除的路径；failed 预留（file.rm 受理即整体成功，无逐文件回查，恒为空） */
 export interface TrashResult {
     deleted: string[];
     failed: string[];
 }
 
-/** 把文件/文件夹移入 fnOS 系统回收站（与网页「移至回收站」同一接口：file.rm + moveToTrashbin:true，可在系统回收站中还原）。
- * file.rm 无同步响应帧（逆向确认网页也是发出后乐观处理），故发出后等待后台执行，再用 file.prop 批量校验是否真的删掉；
- * 未删完则再等一轮复查（大目录批量移动可能较慢）。入参为后端返回的绝对路径（/vol3/...），file.rm 帧内需去掉前导斜杠。 */
-export async function moveToTrashbin(paths: string[]): Promise<TrashResult> {
+/** 删除文件/文件夹：与网页同一接口 file.rm，toTrash=true 移入 fnOS 系统回收站（可还原），false 直接删除（无法恢复）。
+ * 逆向网页前端（useDeleteHandler）确认：file.rm 是有同步响应帧的请求，网页在 Promise resolve 后直接提示成功、不逐文件回查
+ * （失败明细靠 taskId 进度推送，收不到推送的场景下失败文件会留在结果列表里，用户可见可重试）。
+ * 入参为后端返回的绝对路径（/vol3/...），file.rm 帧内需去掉前导斜杠。 */
+export async function deletePaths(paths: string[], toTrash: boolean): Promise<TrashResult> {
     if (paths.length === 0) {
         return { deleted: [], failed: [] };
     }
-    await sendFrame({ reqid: newReqid(), req: "file.rm", files: paths.map((p) => p.replace(/^\/+/, "")), moveToTrashbin: true });
-    for (let round = 0; round < 2; round++) {
-        await new Promise((r) => setTimeout(r, round === 0 ? 2000 : 3000));
-        const resp = (await request("file.prop", { files: paths }, 30000)) as PropResponse;
-        if (resp.result !== "succ") {
-            throw new Error("校验删除结果失败：errno=" + String(resp.errno));
-        }
-        const props = resp.prop ?? [];
-        const failed = paths.filter((_, i) => !props[i] || props[i].errno === undefined || props[i].errno === 0);
-        if (failed.length === 0) {
-            return { deleted: paths, failed: [] };
-        }
-        if (round === 1) {
-            return { deleted: paths.filter((p) => !failed.includes(p)), failed };
-        }
+    const resp = await request("file.rm", { files: paths.map((p) => p.replace(/^\/+/, "")), moveToTrashbin: toTrash }, 60000);
+    if (resp.result !== "succ") {
+        throw new Error(toTrash ? "移入回收站失败：errno=" + String(resp.errno) : "删除失败：errno=" + String(resp.errno));
     }
-    throw new Error("移入回收站校验异常");
+    return { deleted: paths, failed: [] };
 }

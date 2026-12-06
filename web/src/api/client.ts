@@ -1,4 +1,4 @@
-import type { AppSettings, DedupAlgo, DedupSample, DedupScanResult, EmptyDirsScanResult, FsListResult, HistoryItem, LargeFilesScanResult, MeInfo, OrganizeBatchEntry, OrganizeOptions, OrganizeSavedSettings, OrganizeProgress, PreviewItem, RenameExecuteResult, RenameFileItem, RenameSubmitItem, RenameTemplate, RenameUndoResult } from "@/types";
+import type { AppSettings, DedupAlgo, DedupSample, DedupScanResult, EmptyDirsScanResult, FsListResult, LargeFilesScanResult, OrganizeBatchEntry, OrganizeOptions, OrganizeSavedSettings, OrganizeProgress, PreviewItem, RenameExecuteResult, RenameFileItem, RenameSubmitItem, RenameTemplate } from "@/types";
 
 // 网关前缀与页面同源，直接用绝对路径调用后端 API
 const API_BASE = "/app/fn-file-toolkit/api";
@@ -29,11 +29,6 @@ async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
     return data as T;
 }
 
-/** 获取当前登录用户 */
-export function fetchMe(): Promise<MeInfo> {
-    return api<MeInfo>("/me");
-}
-
 /** 读应用配置 settings.json（按模块分键，当前含 organize 归档设置） */
 export function fetchAppSettings(): Promise<AppSettings> {
     return api<AppSettings>("/settings");
@@ -62,16 +57,6 @@ export function fetchRenamePreview(files: string[], template: RenameTemplate): P
 /** 执行重命名 */
 export function fetchRenameExecute(renameList: RenameSubmitItem[]): Promise<RenameExecuteResult> {
     return api<RenameExecuteResult>("/rename/execute", { method: "POST", body: { rename_list: renameList } });
-}
-
-/** 查询重命名历史 */
-export function fetchRenameHistory(limit: number): Promise<{ history: HistoryItem[] }> {
-    return api<{ history: HistoryItem[] }>("/rename/history?limit=" + limit);
-}
-
-/** 撤销一次重命名操作 */
-export function fetchRenameUndo(operationId: string): Promise<RenameUndoResult> {
-    return api<RenameUndoResult>("/rename/undo/" + encodeURIComponent(operationId), { method: "POST" });
 }
 
 /** 扫描目录下的重复文件（按大小分组后用所选算法与采样档位的采样哈希判定） */

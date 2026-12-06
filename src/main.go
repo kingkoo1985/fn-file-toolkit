@@ -1,4 +1,4 @@
-// 工具箱服务（fnOS 统一网关模式，Go 单二进制实现）。
+// 文件管家服务（fnOS 统一网关模式，Go 单二进制实现）。
 //
 // 监听 ${TRIM_APPDEST}/app.sock，由 fnOS 统一网关（gatewayPrefix=/app/fn-file-toolkit）转发请求。
 // 网关已完成 NAS 登录态校验并注入用户身份 Header（X-Trim-Userid / X-Trim-Isadmin / X-Trim-Username）。

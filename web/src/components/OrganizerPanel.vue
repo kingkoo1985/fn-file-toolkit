@@ -5,11 +5,13 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import "element-plus/es/components/message/style/css";
 import "element-plus/es/components/message-box/style/css";
 import { fetchAppSettings, fetchOrganizeBatchDelete, fetchOrganizeBatches, fetchOrganizeCancel, fetchOrganizeExecute, fetchOrganizePreview, fetchOrganizeStatus, fetchOrganizeUndo, saveOrganizeSettings } from "@/api/client";
-import { moveToTrashbin } from "@/api/fnosWs";
+import { deletePaths } from "@/api/fnosWs";
 import { useRename } from "@/composables/useRename";
+import { fileContextMenu } from "@/composables/useFileContextMenu";
 import { usePolling } from "@/composables/usePolling";
 import { formatTime } from "@/utils";
 import type { OrganizeBatchEntry, OrganizeItem, OrganizeOptions, OrganizePhase, OrganizePreviewResult, OrganizeProgress, OrganizeReport, OrganizeSignals, OrganizeTemplate, OrganizeUndoResult } from "@/types";
+import DeleteConfirmDialog from "@/components/DeleteConfirmDialog.vue";
 
 // R2 裁决：preview/status 轮询统一 2s 间隔；10 分钟无进展（phase/done/total 签名不变）视为卡死报错停
 const POLL_INTERVAL_MS = 2000;
@@ -221,30 +223,26 @@ const pagedPending = computed<OrganizeItem[]>(() => {
     return list.slice((pendingPage.value - 1) * PAGE_SIZE, pendingPage.value * PAGE_SIZE);
 });
 
-// 重复明细勾选（默认全勾第二份）：与去重面板同款「移入回收站」交互
+// 重复明细勾选（默认全勾第二份）：与去重面板同款「删除」交互
 const selectedDups = ref<string[]>([]);
 const deletingDups = ref(false);
+const showDupDeleteConfirm = ref(false);
 
-async function deleteDups(): Promise<void> {
+async function deleteDups(toTrash: boolean): Promise<void> {
     if (selectedDups.value.length === 0) {
         ElMessage.warning("请先勾选要清理的重复文件");
         return;
     }
-    try {
-        await ElMessageBox.confirm("将把勾选的 " + selectedDups.value.length + " 个重复文件移入 fnOS 系统回收站，可随时在系统回收站中还原。确定继续？", "移入回收站", { type: "warning", confirmButtonText: "移入回收站", cancelButtonText: "取消" });
-    } catch {
-        return;
-    }
     deletingDups.value = true;
     try {
-        const { deleted, failed } = await moveToTrashbin(selectedDups.value);
+        const { deleted, failed } = await deletePaths(selectedDups.value, toTrash);
         const removed = new Set(deleted);
         if (preview.value) {
             const duplicates = preview.value.duplicates.filter((d) => !removed.has(d.from));
             preview.value = { ...preview.value, duplicates, counts: { ...preview.value.counts, duplicates: duplicates.length } };
             selectedDups.value = selectedDups.value.filter((p) => !removed.has(p));
         }
-        if (deleted.length > 0) ElMessage.success("已移入回收站 " + deleted.length + " 个文件");
+        if (deleted.length > 0) ElMessage.success((toTrash ? "已移入回收站 " : "已删除 ") + deleted.length + " 个文件");
         if (failed.length > 0) ElMessage.warning("有 " + failed.length + " 个文件未能删除（可能无权限或被占用），可稍后重试");
     } catch (e) {
         ElMessage.error((e as Error).message);
@@ -384,6 +382,9 @@ onMounted(async () => {
 
 <template>
     <div>
+        <!-- 重复明细的删除确认（默认移入回收站，取消勾选直接删除） -->
+        <DeleteConfirmDialog v-model="showDupDeleteConfirm" :text="'将把勾选的 ' + selectedDups.length + ' 个重复文件删除。'" @confirm="deleteDups" />
+
         <!-- 功能说明（替代原三步指引卡：一行说明自适应换行，手机端不占竖向空间） -->
         <el-alert type="info" show-icon :closable="false" title="照片智能归档" description="按拍摄时间把照片和视频整理到带前缀的日期文件夹：先点「预览归档计划」核对，确认无误再点「开始归档」；整理过的文件夹带前缀好识别，30 天内随时可以整批还原。" style="margin-bottom: 12px;" />
 
@@ -469,11 +470,11 @@ onMounted(async () => {
                         <el-alert v-if="preview.sync_hint" type="warning" title="疑似同步目录" description="所选目录里检测到同步软件的标记文件（如 .syncthing）。建议先等同步稳定后再归档，避免和同步软件互相干扰；也可以继续操作" show-icon :closable="false" style="margin-bottom: 10px;" />
                         <el-alert v-if="preview.counts.prefixed > 0" type="warning" title="该前缀已有未完成的整理" :description="'检测到 ' + preview.counts.prefixed + ' 个带「' + prefix + '」前缀的目录（上次归档尚未还原或清理）。预览不含其内容，但「开始归档」会被拒绝：请先在「历史记录」还原旧批次，或更换前缀。'" show-icon :closable="false" style="margin-bottom: 10px;" />
                         <el-alert v-if="preview.counts.archived > 0" type="info" title="已归档目录跳过" :description="'检测到 ' + preview.counts.archived + ' 个日期命名的已有目录（如 202605），已视为归档区：其内文件不再纳入移动计划，避免重复整理。'" show-icon :closable="false" style="margin-bottom: 10px;" />
-            <el-table :data="preview.groups" max-height="360" empty-text="没有需要移动的文件">
+            <el-table :data="preview.groups" max-height="480" empty-text="没有需要移动的文件" @row-contextmenu="(row: { dir: string }, _col: unknown, ev: MouseEvent) => fileContextMenu(ev, row.dir, true)">
                 <el-table-column type="expand">
                     <template #default="{ row }">
                         <div style="padding: 6px 24px;">
-                            <div v-for="it in row.sample" :key="it.from" style="padding: 2px 0; font-size: 12px; color: #606266;">{{ it.from }} <span style="color: #909399;">→</span> {{ it.to }}（{{ it.meta ? sourceText(it.source) + " · " + it.meta : sourceText(it.source) }}）</div>
+                            <div v-for="it in row.sample" :key="it.from" style="padding: 2px 0; font-size: 12px; color: #606266; cursor: default;" @contextmenu.prevent="fileContextMenu($event, it.from, false)">{{ it.from }} <span style="color: #909399;">→</span> {{ it.to }}（{{ it.meta ? sourceText(it.source) + " · " + it.meta : sourceText(it.source) }}）</div>
                             <div v-if="row.count > row.sample.length" style="color: #909399; font-size: 12px; padding-top: 4px;">…其余 {{ row.count - row.sample.length }} 项类似</div>
                         </div>
                     </template>
@@ -489,7 +490,7 @@ onMounted(async () => {
             <!-- 待定明细（全量分页） -->
             <template v-if="preview.pending.length > 0">
                 <div style="font-weight: 600; margin: 14px 0 6px;">待定明细（无法判定日期，将移入「{{ prefix }}待归类」）</div>
-                <el-table :data="pagedPending" max-height="300">
+                <el-table :data="pagedPending" max-height="480" @row-contextmenu="(row: { from: string }, _col: unknown, ev: MouseEvent) => fileContextMenu(ev, row.from, false)">
                     <el-table-column label="原路径" min-width="320" show-overflow-tooltip>
                         <template #default="{ row }">{{ row.from }}</template>
                     </el-table-column>
@@ -500,14 +501,14 @@ onMounted(async () => {
                 <el-pagination v-if="preview.pending.length > PAGE_SIZE" v-model:current-page="pendingPage" :page-size="PAGE_SIZE" :total="preview.pending.length" layout="prev, pager, next, total" style="margin-top: 8px; justify-content: flex-end;" />
             </template>
 
-            <!-- 内容重复明细（默认勾选第二份，可移入回收站；与去重面板同款交互） -->
+            <!-- 内容重复明细（默认勾选第二份，可删除；与去重面板同款交互） -->
             <template v-if="preview.duplicates.length > 0">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px;">
                     <span style="font-weight: 600;">内容重复明细（目标已存在同内容，未移动；已勾选 {{ selectedDups.length }} 个）</span>
-                    <el-button size="small" type="danger" :loading="deletingDups" :disabled="busy || selectedDups.length === 0" @click="deleteDups()">移入回收站（{{ selectedDups.length }}）</el-button>
+                    <el-button size="small" type="danger" :loading="deletingDups" :disabled="busy || selectedDups.length === 0" @click="showDupDeleteConfirm = true">删除（{{ selectedDups.length }}）</el-button>
                 </div>
                 <el-checkbox-group v-model="selectedDups">
-                    <div v-for="d in preview.duplicates.slice((dupPage - 1) * PAGE_SIZE, dupPage * PAGE_SIZE)" :key="d.from" style="padding: 4px 0; display: flex; align-items: center; gap: 8px;">
+                    <div v-for="d in preview.duplicates.slice((dupPage - 1) * PAGE_SIZE, dupPage * PAGE_SIZE)" :key="d.from" style="padding: 4px 0; display: flex; align-items: center; gap: 8px; cursor: default;" @contextmenu.prevent="fileContextMenu($event, d.from, false)">
                         <el-checkbox :value="d.from" style="margin-right: 0;">
                             <span style="font-size: 12px;">{{ d.from }}</span>
                         </el-checkbox>
@@ -577,7 +578,7 @@ onMounted(async () => {
                     <div style="display: flex; justify-content: flex-end; margin-bottom: 8px;">
                         <el-button size="small" :loading="batchesLoading" @click="refreshBatches()">刷新批次</el-button>
                     </div>
-                    <el-table :data="batches" max-height="320" empty-text="暂无归档批次（执行归档后生成）">
+                    <el-table :data="batches" max-height="480" empty-text="暂无归档批次（执行归档后生成）">
                         <el-table-column label="批次" min-width="170" show-overflow-tooltip>
                             <template #default="{ row }">
                                 <el-button link type="primary" @click="viewBatchReport(row as OrganizeBatchEntry)">{{ row.operation_id }}</el-button>

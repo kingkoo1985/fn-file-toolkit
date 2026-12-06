@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -132,12 +134,18 @@ type organizePlan struct {
 	SyncHint   bool
 }
 
+// organizeScanWorkers 预览/执行计划期的并发分析线程数：单文件分析（读头窗解析 EXIF/视频元数据、
+// 冲突预判 quickHash）以磁盘 IO 为主，串行时排队延迟叠加解析开销，千张照片要分钟级；8 并发在
+// HDD 排队读与 CPU 解析间重叠，实测数量级提速，且都是只读操作、结果按收集顺序回填，无竞态。
+const organizeScanWorkers = 8
+
 // planOrganize 扫描 Root 产出归档移动计划（不移动任何文件）。
 // 两遍遍历：先 WalkDir 收集各层目录的 parseDirDate 继承日期并标记前缀排除目录，
-// 再 walkFiles 收集文件逐个 decideDate；目标已存在同名时按 size+quickHash 判重：
-// 全同计入 Duplicates 不进 items，不同则照常进 items（序号留执行期 uniqueDest 处理）。
+// 再 walkFiles 快速收集文件清单（拿到总数做进度），并发逐个 decideDate + 冲突预判
+//（目标已存在同名时按 size+quickHash 判重：全同计入 Duplicates 不进 items，不同则照常进 items，
+// 序号留执行期 uniqueDest 处理）；progress 每完成一个文件回调（done, total），可为 nil。
 // syncHint 为 root 一级存在 .syncthing 或 .sync 开头隐藏目录（walkFiles 会挡隐藏条目，需单独查一层）。
-func planOrganize(opts organizeOptions, now time.Time) (organizePlan, error) {
+func planOrganize(opts organizeOptions, now time.Time, progress func(done, total int)) (organizePlan, error) {
 	root := filepath.Clean(opts.Root)
 	sep := string(os.PathSeparator)
 	var plan organizePlan
@@ -197,7 +205,15 @@ func planOrganize(opts organizeOptions, now time.Time) (organizePlan, error) {
 		return plan, fmt.Errorf("收集目录日期中断: %w", err)
 	}
 
-	// 第二遍：收集文件并产出计划
+	// 第二遍 A：快速收集文件清单（只 stat 过滤，不做解析）——先拿到总数，进度才有分母
+	type planScanFile struct {
+		path       string
+		name       string
+		info       fs.FileInfo
+		dirDate    time.Time
+		hasDirDate bool
+	}
+	var files []planScanFile
 	_, err = walkFiles(root, func(path string, info fs.FileInfo) error {
 		name := filepath.Base(path)
 		lower := strings.ToLower(name)
@@ -216,40 +232,86 @@ func planOrganize(opts organizeOptions, now time.Time) (organizePlan, error) {
 			return nil
 		}
 		dirDate, hasDirDate := dirDates[filepath.Dir(path)]
-		t, source, dated := decideDate(path, name, info, dirDate, hasDirDate, opts.Signals, now)
-		if !dated {
-			source = "pending"
-		}
-		destDir := filepath.Join(root, opts.Prefix+"待归类")
-		if dated {
-			destDir = filepath.Join(root, opts.Prefix+destSegment(t, opts.Template))
-		}
-		to := filepath.Join(destDir, name)
-		// 冲突预判：目标已存在同名，size+quickHash 全同 → 计 Duplicates 不产生移动项；不同 → 照常进 items。
-		// 有意的安全降级：任一侧 quickHash 读失败（文件被占用、权限等）不判重、照常进 items，由执行期 uniqueDest 兜底，
-		// 并计入 HashFailures 让用户可感知；宁可多留一步重命名也不在不确定时丢弃移动项。
-		if st, serr := os.Stat(to); serr == nil && st.Size() == info.Size() {
-			srcFP, e1 := quickHash(path, info.Size(), "md5", organizeHashChunk)
-			dstFP, e2 := quickHash(to, st.Size(), "md5", organizeHashChunk)
-			if e1 != nil || e2 != nil {
-				counts.HashFailures++
-			} else if srcFP == dstFP {
-				counts.Duplicates++
-				plan.Duplicates = append(plan.Duplicates, organizeItem{From: path, To: to, Source: "duplicate"})
-				return nil
-			}
-		}
-		plan.Items = append(plan.Items, organizeItem{From: path, To: to, Source: source})
-		if dated {
-			counts.Planned++
-		} else {
-			counts.Pending++
-			plan.Pending = append(plan.Pending, organizeItem{From: path, Source: source}) // 明细行 To 留空
-		}
+		files = append(files, planScanFile{path: path, name: name, info: info, dirDate: dirDate, hasDirDate: hasDirDate})
 		return nil
 	})
 	if err != nil {
 		return plan, fmt.Errorf("扫描文件中断: %w", err)
+	}
+
+	// 第二遍 B：并发分析（decideDate 读头窗解析 + 冲突预判 quickHash，纯只读），结果按收集顺序回填保证输出稳定
+	type planFileResult struct {
+		to       string // 目标完整路径
+		source   string
+		dated    bool
+		dupSelf  bool // 判定为重复：计 Duplicates 不进 Items
+		hashFail bool // 判重哈希读失败（安全降级，照常进 Items）
+	}
+	results := make([]planFileResult, len(files))
+	var doneCount int64
+	idxCh := make(chan int)
+	var wg sync.WaitGroup
+	for w := 0; w < organizeScanWorkers && w < len(files); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range idxCh {
+				f := files[i]
+				t, source, dated := decideDate(f.path, f.name, f.info, f.dirDate, f.hasDirDate, opts.Signals, now)
+				if !dated {
+					source = "pending"
+				}
+				destDir := filepath.Join(root, opts.Prefix+"待归类")
+				if dated {
+					destDir = filepath.Join(root, opts.Prefix+destSegment(t, opts.Template))
+				}
+				var res planFileResult
+				res.to = filepath.Join(destDir, f.name)
+				res.source = source
+				res.dated = dated
+				// 冲突预判：目标已存在同名，size+quickHash 全同 → 计 Duplicates 不产生移动项；不同 → 照常进 items。
+				// 有意的安全降级：任一侧 quickHash 读失败（文件被占用、权限等）不判重、照常进 items，由执行期 uniqueDest 兜底，
+				// 并计入 HashFailures 让用户可感知；宁可多留一步重命名也不在不确定时丢弃移动项。
+				if st, serr := os.Stat(res.to); serr == nil && st.Size() == f.info.Size() {
+					srcFP, e1 := quickHash(f.path, f.info.Size(), "md5", organizeHashChunk)
+					dstFP, e2 := quickHash(res.to, st.Size(), "md5", organizeHashChunk)
+					if e1 != nil || e2 != nil {
+						res.hashFail = true
+					} else if srcFP == dstFP {
+						res.dupSelf = true
+					}
+				}
+				results[i] = res
+				if progress != nil {
+					progress(int(atomic.AddInt64(&doneCount, 1)), len(files))
+				}
+			}
+		}()
+	}
+	for i := range files {
+		idxCh <- i
+	}
+	close(idxCh)
+	wg.Wait()
+
+	// 第二遍 C：按收集顺序串行汇总（计数与明细顺序与串行版完全一致）
+	for i, res := range results {
+		f := files[i]
+		if res.hashFail {
+			counts.HashFailures++
+		}
+		if res.dupSelf {
+			counts.Duplicates++
+			plan.Duplicates = append(plan.Duplicates, organizeItem{From: f.path, To: res.to, Source: "duplicate"})
+			continue
+		}
+		plan.Items = append(plan.Items, organizeItem{From: f.path, To: res.to, Source: res.source})
+		if res.dated {
+			counts.Planned++
+		} else {
+			counts.Pending++
+			plan.Pending = append(plan.Pending, organizeItem{From: f.path, Source: res.source}) // 明细行 To 留空
+		}
 	}
 	return plan, nil
 }
@@ -644,7 +706,11 @@ func (s *server) runOrganizePreview(opts organizeOptions) {
 		s.organizeProg.Running = false
 		s.organizeMu.Unlock()
 	}()
-	plan, err := planOrganize(opts, time.Now())
+	plan, err := planOrganize(opts, time.Now(), func(done, total int) {
+		s.organizeMu.Lock()
+		s.organizeProg.Done, s.organizeProg.Total = done, total
+		s.organizeMu.Unlock()
+	})
 	if err != nil {
 		logf("organize preview plan error=%s", err)
 		s.organizeMu.Lock()
@@ -736,7 +802,11 @@ func (s *server) runOrganizeExecute(opID string, opts organizeOptions, uid int) 
 	s.organizeMu.Unlock()
 	defer cancel()
 
-	plan, err := planOrganize(opts, time.Now())
+	plan, err := planOrganize(opts, time.Now(), func(done, total int) {
+		s.organizeMu.Lock()
+		s.organizeProg.Done, s.organizeProg.Total = done, total
+		s.organizeMu.Unlock()
+	})
 	if err != nil {
 		logf("organize execute plan error op=%s error=%s", opID, err)
 		s.organizeMu.Lock()

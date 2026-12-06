@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
@@ -19,17 +19,29 @@ const loading = ref(false);
 const result = ref<DedupScanResult | null>(null);
 // 选中的待删除文件路径（默认每组保留第一个，其余勾选）
 const selected = ref<string[]>([]);
+// 扫描请求序号：目录变化会使旧响应失效，迟到响应不回写结果
+let scanSeq = 0;
+
+// 切换目录后旧目录的扫描结果失效，恢复初始状态（算法等配置保留）
+watch(renameDir, () => {
+    scanSeq++;
+    result.value = null;
+    selected.value = [];
+});
 
 async function scan(): Promise<void> {
     if (!renameDir.value) {
         ElMessage.warning("请先在上方选择目录");
         return;
     }
+    const seq = ++scanSeq;
     loading.value = true;
     result.value = null;
     selected.value = [];
     try {
-        result.value = await fetchDedupScan(renameDir.value, algo.value, sample.value);
+        const data = await fetchDedupScan(renameDir.value, algo.value, sample.value);
+        if (seq !== scanSeq) return; // 期间目录已变，丢弃旧结果
+        result.value = data;
         // 默认勾选每组除第一个外的所有文件
         const paths: string[] = [];
         for (const g of result.value.groups) {

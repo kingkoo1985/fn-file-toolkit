@@ -149,6 +149,15 @@ watch([prefix, template, recursive, signals, cleanEmptyDirs, mergeSmallDirs, sma
     if (settingsLoaded) scheduleSettingsSave();
 });
 
+// 影响归档计划的配置（前缀/模板/递归/信号源）任一变化，旧预览即与将执行的计划不符：清掉预览结果，
+// 「开始归档」回到禁用，强制重新预览核对（「其它配置」是执行期收尾动作，预览不体现，无需失效）
+watch([prefix, template, recursive, signals], () => {
+    preview.value = null;
+    selectedDups.value = [];
+    pendingPage.value = 1;
+    dupPage.value = 1;
+});
+
 /** 任务发起成功（202）后立即本地乐观置位 running（审查 [85]）：busy 由 progress.running 派生，而首轮轮询 tick 最长
  * 要等一个轮询间隔才到——不置位则该窗口内按钮未被禁用，双击/连点第二个操作会吃到后端 409 困惑报错。
  * phase 取后端该任务的起始相位，首个真实 status 响应到达即被覆盖（applyStatus 整体替换 progress）。 */
@@ -170,7 +179,11 @@ async function startPreview(): Promise<void> {
         ElMessage.error((e as Error).message);
         return;
     }
-    // 新预览开始：清掉上一轮的报告/还原结果（与 startExecute 同款），否则旧「归档报告」卡片会残留在新预览结果下方
+    // 新预览开始：清掉上一轮的预览结果/报告/还原结果，预览期间只显示进度（旧预览表格不再残留上方）
+    preview.value = null;
+    selectedDups.value = [];
+    pendingPage.value = 1;
+    dupPage.value = 1;
     report.value = null;
     undoResult.value = null;
     optimisticRunning("previewing");
@@ -183,7 +196,7 @@ async function startExecute(): Promise<void> {
         return;
     }
     const moved = preview.value ? preview.value.counts.planned : 0;
-    const tip = moved > 0 ? "预览计划将移动约 " + moved + " 个文件" : "将按当前设置扫描并移动文件";
+    const tip = "预览计划将移动约 " + moved + " 个文件";
     try {
         await ElMessageBox.confirm(tip + "，移动到「前缀+日期」目录（目录带前缀隔离、可随时还原）。确定继续？", "开始归档", { type: "warning", confirmButtonText: "开始归档", cancelButtonText: "取消" });
     } catch {
@@ -285,6 +298,19 @@ const batches = ref<OrganizeBatchEntry[]>([]);
 const batchesLoading = ref(false);
 // 结果区两个 tab：预览结果 / 历史记录（批次列表与还原、删除入口）
 const activeTab = ref<"preview" | "history">("preview");
+
+// 切换目录后旧目录的预览/报告失效，恢复初始状态（前缀等配置与历史批次保留；运行中任务不打断，进度照常显示）
+watch(renameDir, () => {
+    awaitingPreview = false; // 旧目录的后台预览完成也不采纳其结果
+    preview.value = null;
+    report.value = null;
+    undoResult.value = null;
+    currentOpId.value = "";
+    selectedDups.value = [];
+    pendingPage.value = 1;
+    dupPage.value = 1;
+    activeTab.value = "preview";
+});
 
 async function refreshBatches(): Promise<void> {
     batchesLoading.value = true;
@@ -452,7 +478,7 @@ onMounted(async () => {
             </div>
             <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
                 <el-button type="primary" :loading="busy" :disabled="busy" @click="startPreview()">预览归档计划</el-button>
-                <el-button type="danger" :disabled="busy" @click="startExecute()">开始归档</el-button>
+                <el-button type="danger" :disabled="busy || !preview" @click="startExecute()">开始归档</el-button>
             </div>
         </el-card>
 

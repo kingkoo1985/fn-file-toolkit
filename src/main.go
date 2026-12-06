@@ -510,16 +510,6 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 		s.apiFSList(w, r)
 	case route == "/api/rename/files" && r.Method == http.MethodGet:
 		s.apiRenameFiles(w, r)
-	case route == "/api/rename/history" && r.Method == http.MethodGet:
-		limit := 20
-		if _, err := fmt.Sscanf(r.URL.Query().Get("limit"), "%d", &limit); err != nil || limit <= 0 {
-			limit = 20
-		}
-		h := loadHistory()
-		if len(h) > limit {
-			h = h[:limit]
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"history": h})
 	case route == "/api/rename/preview" && r.Method == http.MethodPost:
 		s.apiRenamePreview(w, r)
 	case route == "/api/rename/execute" && r.Method == http.MethodPost:

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { InfoFilled } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
@@ -17,6 +17,15 @@ const minSizeMB = ref(100);
 const loading = ref(false);
 const result = ref<LargeFilesScanResult | null>(null);
 const selected = ref<string[]>([]);
+// 扫描请求序号：目录变化会使旧响应失效，迟到响应不回写结果
+let scanSeq = 0;
+
+// 切换目录后旧目录的扫描结果失效，恢复初始状态（大小阈值等配置保留）
+watch(renameDir, () => {
+    scanSeq++;
+    result.value = null;
+    selected.value = [];
+});
 
 async function scan(): Promise<void> {
     if (!renameDir.value) {
@@ -27,11 +36,14 @@ async function scan(): Promise<void> {
         ElMessage.warning("大小阈值需在 1 ~ 1048576 MB 之间");
         return;
     }
+    const seq = ++scanSeq;
     loading.value = true;
     result.value = null;
     selected.value = [];
     try {
-        result.value = await fetchLargeFilesScan(renameDir.value, Math.floor(minSizeMB.value));
+        const data = await fetchLargeFilesScan(renameDir.value, Math.floor(minSizeMB.value));
+        if (seq !== scanSeq) return; // 期间目录已变，丢弃旧结果
+        result.value = data;
         if (result.value.files.length === 0) {
             ElMessage.success("没有发现超过阈值的大文件");
         }

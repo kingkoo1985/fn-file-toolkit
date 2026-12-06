@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { InfoFilled, Folder } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import "element-plus/es/components/message/style/css";
@@ -15,6 +15,15 @@ const { renameDir } = useRename();
 const loading = ref(false);
 const result = ref<EmptyDirsScanResult | null>(null);
 const selected = ref<string[]>([]);
+// 扫描请求序号：目录变化会使旧响应失效，迟到响应不回写结果
+let scanSeq = 0;
+
+// 切换目录后旧目录的扫描结果失效，恢复初始状态
+watch(renameDir, () => {
+    scanSeq++;
+    result.value = null;
+    selected.value = [];
+});
 
 /** 目录类型文案（参数用 string 适配表格 slot 的 row 类型） */
 function kindText(kind: string): string {
@@ -31,11 +40,14 @@ async function scan(): Promise<void> {
         ElMessage.warning("请先在上方选择目录");
         return;
     }
+    const seq = ++scanSeq;
     loading.value = true;
     result.value = null;
     selected.value = [];
     try {
-        result.value = await fetchEmptyDirsScan(renameDir.value);
+        const data = await fetchEmptyDirsScan(renameDir.value);
+        if (seq !== scanSeq) return; // 期间目录已变，丢弃旧结果
+        result.value = data;
         if (result.value.dirs.length === 0) {
             ElMessage.success("没有发现空文件夹");
         } else {

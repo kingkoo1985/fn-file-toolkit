@@ -12,7 +12,7 @@ import subprocess
 import tarfile
 
 PROJ_DIR = os.path.dirname(os.path.abspath(__file__))
-VERSION = "1.0.9"
+VERSION = "1.1.0"
 DIST_DIR = os.path.join(PROJ_DIR, "dist")
 OUT = os.path.join(DIST_DIR, "fn-file-toolkit_%s.fpk" % VERSION)
 # 双架构二进制（platform=all 单包通吃，cmd/main 按 uname -m 选择）：app/file-toolkit-<arch>

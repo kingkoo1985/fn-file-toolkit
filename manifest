@@ -1,5 +1,5 @@
 ﻿appname               = fn-file-toolkit
-version               = 1.0.9
+version               = 1.1.0
 display_name          = 文件管家
 desc                  = 文件批量重命名、照片智能归档、重复与大文件清理、空目录整理一站式工具
 platform              = all

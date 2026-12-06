@@ -1,4 +1,4 @@
-import type { AppSettings, DedupAlgo, DedupScanResult, EmptyDirsScanResult, FsListResult, HistoryItem, LargeFilesScanResult, MeInfo, OrganizeBatchEntry, OrganizeOptions, OrganizeSavedSettings, OrganizeProgress, PreviewItem, RenameExecuteResult, RenameFileItem, RenameSubmitItem, RenameTemplate, RenameUndoResult } from "@/types";
+import type { AppSettings, DedupAlgo, DedupSample, DedupScanResult, EmptyDirsScanResult, FsListResult, HistoryItem, LargeFilesScanResult, MeInfo, OrganizeBatchEntry, OrganizeOptions, OrganizeSavedSettings, OrganizeProgress, PreviewItem, RenameExecuteResult, RenameFileItem, RenameSubmitItem, RenameTemplate, RenameUndoResult } from "@/types";
 
 // 网关前缀与页面同源，直接用绝对路径调用后端 API
 const API_BASE = "/app/fn-file-toolkit/api";
@@ -74,9 +74,9 @@ export function fetchRenameUndo(operationId: string): Promise<RenameUndoResult> 
     return api<RenameUndoResult>("/rename/undo/" + encodeURIComponent(operationId), { method: "POST" });
 }
 
-/** 扫描目录下的重复文件（按大小分组后用所选算法的采样哈希判定） */
-export function fetchDedupScan(path: string, algo: DedupAlgo): Promise<DedupScanResult> {
-    return api<DedupScanResult>("/dedup/scan", { method: "POST", body: { path, algo } });
+/** 扫描目录下的重复文件（按大小分组后用所选算法与采样档位的采样哈希判定） */
+export function fetchDedupScan(path: string, algo: DedupAlgo, sample: DedupSample): Promise<DedupScanResult> {
+    return api<DedupScanResult>("/dedup/scan", { method: "POST", body: { path, algo, sample } });
 }
 
 /** 扫描目录下的空文件夹（含仅含垃圾文件的目录） */

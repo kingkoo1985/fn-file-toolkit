@@ -115,6 +115,9 @@ export interface ScanStats {
 /** 去重哈希算法 */
 export type DedupAlgo = "md5" | "sha256";
 
+/** 去重采样段大小档位（头/中/尾各采一段；小于 3×档位的文件等效全量比对） */
+export type DedupSample = "64k" | "1m" | "10m";
+
 /** 去重组内的文件项 */
 export interface DedupFileInfo {
     path: string;

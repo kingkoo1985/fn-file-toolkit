@@ -63,6 +63,9 @@ type organizeCounts struct {
 // 仍在写入，本轮完全跳过（不计入任何统计），下轮再收。
 const organizeStableWindow = 60 * time.Second
 
+// organizeHashChunk 归档流程内部判重（冲突预判/同内容判定/残局闭环）使用的 quickHash 采样段大小，固定 64KB，与去重扫描的可配置档位无关。
+const organizeHashChunk = 64 << 10
+
 // exifDateExts / videoDateExts 触发对应元数据解析的扩展名（小写、带点）：
 // 非媒体扩展名跳过 EXIF/视频两级，省无谓 IO。
 var (
@@ -226,8 +229,8 @@ func planOrganize(opts organizeOptions, now time.Time) (organizePlan, error) {
 		// 有意的安全降级：任一侧 quickHash 读失败（文件被占用、权限等）不判重、照常进 items，由执行期 uniqueDest 兜底，
 		// 并计入 HashFailures 让用户可感知；宁可多留一步重命名也不在不确定时丢弃移动项。
 		if st, serr := os.Stat(to); serr == nil && st.Size() == info.Size() {
-			srcFP, e1 := quickHash(path, info.Size(), "md5")
-			dstFP, e2 := quickHash(to, st.Size(), "md5")
+			srcFP, e1 := quickHash(path, info.Size(), "md5", organizeHashChunk)
+			dstFP, e2 := quickHash(to, st.Size(), "md5", organizeHashChunk)
 			if e1 != nil || e2 != nil {
 				counts.HashFailures++
 			} else if srcFP == dstFP {
@@ -362,8 +365,8 @@ func sameFileContent(a, b string) bool {
 	if as.Size() != bs.Size() {
 		return false
 	}
-	afp, e1 := quickHash(a, as.Size(), "md5")
-	bfp, e2 := quickHash(b, bs.Size(), "md5")
+	afp, e1 := quickHash(a, as.Size(), "md5", organizeHashChunk)
+	bfp, e2 := quickHash(b, bs.Size(), "md5", organizeHashChunk)
 	return e1 == nil && e2 == nil && afp == bfp
 }
 
@@ -390,8 +393,8 @@ func resolveStaleCopy(src, dst string) (bool, error) {
 	if ss.Size() != ds.Size() {
 		return false, nil
 	}
-	srcFP, e1 := quickHash(src, ss.Size(), "md5")
-	dstFP, e2 := quickHash(dst, ds.Size(), "md5")
+	srcFP, e1 := quickHash(src, ss.Size(), "md5", organizeHashChunk)
+	dstFP, e2 := quickHash(dst, ds.Size(), "md5", organizeHashChunk)
 	if e1 != nil || e2 != nil || srcFP != dstFP {
 		return false, nil // 内容不同或哈希读不了：不确定即不动源文件，交执行期照常 move+uniqueDest
 	}
@@ -606,6 +609,10 @@ func (s *server) apiOrganizePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := os.Stat(opts.Root)
 	if err != nil || !st.IsDir() {
+		if msg := accessDeniedText(err); msg != "" {
+			writeError(w, http.StatusForbidden, msg)
+			return
+		}
 		writeError(w, http.StatusNotFound, "目录不存在")
 		return
 	}
@@ -662,6 +669,10 @@ func (s *server) apiOrganizeExecute(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := os.Stat(opts.Root)
 	if err != nil || !st.IsDir() {
+		if msg := accessDeniedText(err); msg != "" {
+			writeError(w, http.StatusForbidden, msg)
+			return
+		}
 		writeError(w, http.StatusNotFound, "目录不存在")
 		return
 	}

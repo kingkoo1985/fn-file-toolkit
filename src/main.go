@@ -3,9 +3,10 @@
 // 监听 ${TRIM_APPDEST}/app.sock，由 fnOS 统一网关（gatewayPrefix=/app/fn-file-toolkit）转发请求。
 // 网关已完成 NAS 登录态校验并注入用户身份 Header（X-Trim-Userid / X-Trim-Isadmin / X-Trim-Username）。
 //
-// 安全模型：进程以 root 运行（需跨用户文件系统执行改名），但每次敏感操作前通过开放 API
-// trim.file.checkUserACL 按「当前登录用户 uid」校验目标路径权限（读目录需 readable，改名需 writable），
-// 不通过即拒绝，防止 NAS 用户 A 越权修改用户 B 的文件。
+// 安全模型：进程以专属用户 fn-file-toolkit 运行（run-as=package，不再依赖 root），对用户目录的
+// 访问权来自系统选择器授权（前端 pickUserFile 选择即授权，系统给应用用户授予所选目录子树的读写 ACL）。
+// 在此之上，每次敏感操作前仍通过开放 API trim.file.checkUserACL 按「当前登录用户 uid」校验目标路径
+// 权限（读目录需 readable，改名需 writable），不通过即拒绝，防止 NAS 用户 A 越权修改用户 B 的文件。
 // 开放 API 经 Unix Socket /var/run/trim_open_gateway_apiscope.socket 调用，token 从环境变量
 // TRIM_API_TOKEN 读取（系统注入，不落盘）。
 package main
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -460,6 +462,16 @@ func aclRequire(r *http.Request, path string, need string) error {
 	return nil
 }
 
+// accessDeniedText 降权运行（run-as=package）下的授权引导：应用用户对未经系统选择器授权的目录没有
+// 访问权，根路径 stat 即报 permission denied——此时应引导用户点「选择目录」完成授权，而不是误报
+// 「目录不存在」。err 不是权限问题时返回空串（调用方走原逻辑）。
+func accessDeniedText(err error) string {
+	if errors.Is(err, fs.ErrPermission) {
+		return "文件管家还没有这个目录的访问权限：请点一次「选择目录」按钮，用系统窗口选中该目录完成授权（授权一次即可，之后直接粘贴该目录下面的路径也都能用）"
+	}
+	return ""
+}
+
 func writeJSON(w http.ResponseWriter, status int, obj any) {
 	body, err := json.Marshal(obj)
 	if err != nil {
@@ -656,6 +668,10 @@ func (s *server) apiFSList(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := os.Stat(path)
 	if err != nil || !st.IsDir() {
+		if msg := accessDeniedText(err); msg != "" {
+			writeError(w, http.StatusForbidden, msg)
+			return
+		}
 		writeError(w, http.StatusNotFound, "目录不存在")
 		return
 	}
@@ -709,6 +725,10 @@ func (s *server) apiRenameFiles(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Query().Get("path")
 	st, err := os.Stat(path)
 	if err != nil || !st.IsDir() {
+		if msg := accessDeniedText(err); msg != "" {
+			writeError(w, http.StatusForbidden, msg)
+			return
+		}
 		writeError(w, http.StatusNotFound, "目录不存在")
 		return
 	}
@@ -758,6 +778,9 @@ func renameOne(r *http.Request, src, newName string) error {
 	}
 	st, err := os.Lstat(src)
 	if err != nil || st.IsDir() {
+		if msg := accessDeniedText(err); msg != "" {
+			return errors.New(msg)
+		}
 		return errors.New("原文件不存在")
 	}
 	dst := filepath.Join(filepath.Dir(src), newName)

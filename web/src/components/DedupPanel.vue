@@ -8,11 +8,12 @@ import { fetchDedupScan } from "@/api/client";
 import { moveToTrashbin } from "@/api/fnosWs";
 import { useRename } from "@/composables/useRename";
 import { formatBytes, formatTime } from "@/utils";
-import type { DedupAlgo, DedupGroup, DedupScanResult } from "@/types";
+import type { DedupAlgo, DedupGroup, DedupSample, DedupScanResult } from "@/types";
 
 const { renameDir } = useRename();
 
 const algo = ref<DedupAlgo>("md5");
+const sample = ref<DedupSample>("64k");
 const loading = ref(false);
 const result = ref<DedupScanResult | null>(null);
 // 选中的待删除文件路径（默认每组保留第一个，其余勾选）
@@ -27,7 +28,7 @@ async function scan(): Promise<void> {
     result.value = null;
     selected.value = [];
     try {
-        result.value = await fetchDedupScan(renameDir.value, algo.value);
+        result.value = await fetchDedupScan(renameDir.value, algo.value, sample.value);
         // 默认勾选每组除第一个外的所有文件
         const paths: string[] = [];
         for (const g of result.value.groups) {
@@ -114,13 +115,19 @@ async function deleteSelected(): Promise<void> {
 
 <template>
     <div>
-        <el-alert type="info" show-icon :closable="false" title="文件去重" description="找出内容完全相同的文件，统计它们占用的空间。先按文件大小分组，大小相同的文件再抽查开头、中间、结尾三小段内容来判断是否真的重复，不用整个读取大文件，所以速度快又不容易认错。删除的文件进入系统回收站，随时可以还原。" style="margin-bottom: 12px;" />
+        <el-alert type="info" show-icon :closable="false" title="文件去重" description="找出内容完全相同的文件，统计它们占用的空间。先按文件大小分组，大小相同的文件再抽查开头、中间、结尾三小段内容来判断是否真的重复，不用整个读取大文件，所以速度快又不容易认错。抽查的段落大小由下方「采样深度」决定：选得越大判断越稳，但扫描越慢；比较小的文件会自动改为整个读一遍，绝对不会认错。删除的文件进入系统回收站，随时可以还原。" style="margin-bottom: 12px;" />
         <el-card class="config-card" style="margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                 <span>比对方式：</span>
                 <el-radio-group v-model="algo">
                     <el-radio-button value="md5">快速（MD5）</el-radio-button>
                     <el-radio-button value="sha256">更严格（SHA256）</el-radio-button>
+                </el-radio-group>
+                <span>采样深度：</span>
+                <el-radio-group v-model="sample">
+                    <el-radio-button value="64k">最快（64K）</el-radio-button>
+                    <el-radio-button value="1m">均衡（1MB）</el-radio-button>
+                    <el-radio-button value="10m">最稳（10MB）</el-radio-button>
                 </el-radio-group>
                 <el-button type="primary" :loading="loading" @click="scan()">开始扫描</el-button>
             </div>

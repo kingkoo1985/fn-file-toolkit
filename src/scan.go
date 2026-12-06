@@ -93,6 +93,10 @@ func (s *server) parseScanRequest(w http.ResponseWriter, r *http.Request, extra 
 	}
 	st, err := os.Stat(req.Path)
 	if err != nil || !st.IsDir() {
+		if msg := accessDeniedText(err); msg != "" {
+			writeError(w, http.StatusForbidden, msg)
+			return "", errors.New("no access")
+		}
 		writeError(w, http.StatusNotFound, "目录不存在："+req.Path)
 		return "", err
 	}
@@ -119,10 +123,9 @@ type dedupGroup struct {
 	Files       []dedupFileInfo `json:"files"`
 }
 
-// quickHash 计算采样哈希：头/中/尾各 64KB（文件小于 192KB 时为全量内容）。
-// 同大小文件三段采样均一致而内容不同的概率约 2^-1500000，个人 NAS 去重场景可视为指纹，避免全量读取大文件。
-func quickHash(path string, size int64, algo string) (string, error) {
-	const chunk = 64 << 10
+// quickHash 计算采样哈希：头/中/尾各 chunk 字节（文件小于 3*chunk 时三段自动覆盖全部内容，等效全量；大于则仅采样，避免全量读取大文件）。
+// chunk 由请求的 sample 档位决定（64k/1m/10m），档位越大判断越稳但磁盘读取量越大。
+func quickHash(path string, size int64, algo string, chunk int64) (string, error) {
 	var h hash.Hash
 	switch algo {
 	case "sha256":
@@ -161,11 +164,14 @@ func quickHash(path string, size int64, algo string) (string, error) {
 }
 
 // apiDedupScan 扫描目录下的重复文件：先按大小分组，同大小组再按采样哈希分组，仅返回重复组（按可释放空间降序）。
+// sample 档位决定采样段大小：小于 3*档位的文件三段自动覆盖全部内容（等效全量），大于才仅采样。
 func (s *server) apiDedupScan(w http.ResponseWriter, r *http.Request) {
 	algo := "md5"
+	sampleChunk := int64(64 << 10)
 	root, err := s.parseScanRequest(w, r, func(raw []byte) error {
 		var req struct {
-			Algo string `json:"algo"`
+			Algo   string `json:"algo"`
+			Sample string `json:"sample"`
 		}
 		if err := json.Unmarshal(raw, &req); err != nil {
 			return err
@@ -175,6 +181,16 @@ func (s *server) apiDedupScan(w http.ResponseWriter, r *http.Request) {
 				return errors.New("algo 仅支持 md5 或 sha256")
 			}
 			algo = req.Algo
+		}
+		switch req.Sample {
+		case "", "64k":
+			sampleChunk = 64 << 10
+		case "1m":
+			sampleChunk = 1 << 20
+		case "10m":
+			sampleChunk = 10 << 20
+		default:
+			return errors.New("sample 仅支持 64k、1m 或 10m")
 		}
 		return nil
 	})
@@ -206,7 +222,7 @@ func (s *server) apiDedupScan(w http.ResponseWriter, r *http.Request) {
 		}
 		byHash := make(map[string][]sizedFile)
 		for _, sf := range files {
-			fp, err := quickHash(sf.path, size, algo)
+			fp, err := quickHash(sf.path, size, algo, sampleChunk)
 			if err != nil {
 				hashErrCount++
 				continue
